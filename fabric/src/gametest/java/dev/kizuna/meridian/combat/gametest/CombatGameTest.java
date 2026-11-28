@@ -9,6 +9,7 @@ import dev.kizuna.meridian.combat.core.CombatHud;
 import dev.kizuna.meridian.combat.core.CombatIds;
 import dev.kizuna.meridian.combat.core.CombatProtocol;
 import dev.kizuna.meridian.combat.core.PressLimiter;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.CombatScreen;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechnique;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.SlotOperation;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.TechniquePress;
@@ -40,6 +41,7 @@ public final class CombatGameTest {
     private static final int UNKNOWN_FIELD = 31;
     private static final long PAUSED_OBSERVATION_TICKS = 21;
     private static final String SLOT = "meridian combat slot ";
+    private static final String FEEL = "meridian combat feel";
 
     @GameTest(maxTicks = DEFAULT_TIMEOUT)
     public void pausedHostClearsHudStopsPollingAndResumesAfterReconnect(GameTestHelper context) {
@@ -254,6 +256,34 @@ public final class CombatGameTest {
             }
             context.succeed();
         });
+    }
+
+    @GameTest(maxTicks = DEFAULT_TIMEOUT)
+    public void feelCommandOpensSettingsForExecutorOnly(GameTestHelper context) {
+        // 手感设置的入口是服务端节点：解析后只请执行者本人的客户端开界面，控制台和未装本模组的客户端被拒绝。
+        var fixture = new CombatTestPlayer(context);
+        var bystander = new CombatTestPlayer(context);
+        fixture.registerScreen();
+        try (fixture; bystander) {
+            var server = context.getLevel().getServer();
+            var dispatcher = server.getCommands().getDispatcher();
+            var source = fixture.player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.ALL);
+            context.assertTrue(suggestions(dispatcher, source, "meridian combat ").contains("feel"),
+                    "权限 0 玩家看不到 combat feel");
+            run(context, dispatcher, source, FEEL);
+            var sent = fixture.screens();
+            context.assertTrue(sent.size() == 1
+                            && sent.get(0).getScreen() == CombatScreen.COMBAT_SCREEN_TECHNIQUE_FEEL,
+                    "应只请执行者打开一次手感设置，实际 " + sent);
+            context.assertTrue(rejects(dispatcher, server.createCommandSourceStack(), FEEL),
+                    "控制台没有本地设置，执行应失败");
+            var bystanderSource = bystander.player.createCommandSourceStack()
+                    .withPermission(LevelBasedPermissionSet.ALL);
+            context.assertTrue(run(context, dispatcher, bystanderSource, FEEL) == 0,
+                    "未声明界面通道的客户端应失败");
+            context.assertTrue(bystander.screens().isEmpty(), "界面请求发给了执行者以外的玩家");
+        }
+        context.succeed();
     }
 
     private static void verifySlotCommands(GameTestHelper context, CombatTestPlayer fixture,

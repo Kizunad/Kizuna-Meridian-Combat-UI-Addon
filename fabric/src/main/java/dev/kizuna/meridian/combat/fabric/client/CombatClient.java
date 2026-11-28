@@ -93,6 +93,7 @@ public final class CombatClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnect());
         registerKnown();
         registerSlotCommands();
+        registerScreens();
         renderer = new CombatHudRenderer(hud, profiles, slotTenKey);
         // 挂在原版 HUD 最后，与旧 HudRenderCallback 一样叠在所有原版 HUD 元素之上。
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("meridian_combat", "hud"),
@@ -205,6 +206,25 @@ public final class CombatClient implements ClientModInitializer {
                 applySlotCommand(context.client(), payload.bytes());
             }
         });
+    }
+
+    private static void registerScreens() {
+        // 服务端 /meridian combat feel 只请客户端开界面；设置仍只读写客户端本地配置。
+        ClientPlayNetworking.registerGlobalReceiver(CombatChannels.SCREEN.type(), (payload, context) -> {
+            if (CombatChannels.SCREEN.accepts(payload)) {
+                openScreen(context.client(), payload.bytes());
+            }
+        });
+    }
+
+    private static void openScreen(Minecraft client, byte[] payload) {
+        try {
+            CombatProtocol.decodeScreen(payload);
+        } catch (IllegalArgumentException failure) {
+            LOGGER.warn("无法读取服务器界面请求", failure);
+            return;
+        }
+        client.gui.setScreen(new TechniqueFeelScreen(client.gui.screen()));
     }
 
     private void applySlotCommand(Minecraft client, byte[] payload) {

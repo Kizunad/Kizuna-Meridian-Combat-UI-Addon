@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.kizuna.meridian.combat.core.CombatProtocol;
 import dev.kizuna.meridian.combat.fabric.CombatChannels;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.OpenScreen;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.SlotCommand;
 import dev.kizuna.meridian.fabric.ProtobufChannel;
 import dev.kizuna.meridian.technique.fabric.TechniqueFabric;
@@ -56,6 +57,11 @@ final class CombatTestPlayer implements AutoCloseable {
         register(CombatChannels.SLOT);
     }
 
+    void registerScreen() {
+        // 模拟装了本模组的客户端声明界面请求通道。
+        register(CombatChannels.SCREEN);
+    }
+
     void press(byte[] bytes) {
         // 不直接调用业务处理器，验证全局接收器确实注册且执行。
         send(CombatChannels.PRESS.payload(bytes));
@@ -88,6 +94,11 @@ final class CombatTestPlayer implements AutoCloseable {
     List<SlotCommand> slots() {
         // 只看发给本玩家的槽位指令。
         return decoded(CombatChannels.SLOT, CombatProtocol::decodeSlot);
+    }
+
+    List<OpenScreen> screens() {
+        // 只看发给本玩家的界面请求。
+        return decoded(CombatChannels.SCREEN, CombatProtocol::decodeScreen);
     }
 
     List<String> overlays() {

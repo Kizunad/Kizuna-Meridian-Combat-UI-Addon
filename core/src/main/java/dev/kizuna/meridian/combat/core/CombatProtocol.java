@@ -1,7 +1,9 @@
 package dev.kizuna.meridian.combat.core;
 
 import com.google.protobuf.InvalidProtocolBufferException;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.CombatScreen;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.OpenScreen;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.SlotCommand;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.TechniquePress;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.TechniqueRelease;
@@ -17,6 +19,7 @@ public final class CombatProtocol {
     public static final int MAX_KNOWN_BYTES = 1_048_576;
     public static final int MAX_KNOWN_COUNT = 4096;
     public static final int MAX_SLOT_BYTES = 1024;
+    public static final int MAX_SCREEN_BYTES = 16;
     private static final int MAX_NAME_LENGTH = 1024;
     private static final int MAX_CAST_ID_LENGTH = 64;
     private static final Pattern CAST_ID = Pattern.compile("[A-Za-z0-9_-]{1," + MAX_CAST_ID_LENGTH + "}");
@@ -128,6 +131,22 @@ public final class CombatProtocol {
             return command;
         } catch (InvalidProtocolBufferException failure) {
             throw new IllegalArgumentException("槽位指令格式无效", failure);
+        }
+    }
+
+    public static OpenScreen decodeScreen(byte[] payload) {
+        // 只认已知的界面；未知值说明两端版本不一致，按无效包丢弃。
+        if (payload.length == 0 || payload.length > MAX_SCREEN_BYTES) {
+            throw new IllegalArgumentException("界面请求大小无效");
+        }
+        try {
+            OpenScreen request = OpenScreen.parseFrom(payload);
+            if (request.getScreen() != CombatScreen.COMBAT_SCREEN_TECHNIQUE_FEEL) {
+                throw new IllegalArgumentException("未知的界面");
+            }
+            return request;
+        } catch (InvalidProtocolBufferException failure) {
+            throw new IllegalArgumentException("界面请求格式无效", failure);
         }
     }
 }

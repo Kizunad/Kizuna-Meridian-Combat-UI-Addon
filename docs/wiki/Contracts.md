@@ -96,6 +96,16 @@ message SlotCommand { SlotOperation operation = 1; int32 slot = 2; string techni
 客户端拒绝空包与超过 1024 字节的包，只接受三种操作，设置与清空的槽号须为 1–10；功法格式与已学校验仍由客户端槽位语义层完成，
 结果与原客户端命令相同：设置、清空与失败原因走动作栏，列表进聊天区。收包回调在客户端线程执行，旧连接的包在断线后由原版丢弃。
 
+`/meridian combat feel` 同理挂在注册点（`Branch.COMBAT, "feel", PLAYER`），解析后经 `meridian_combat:screen` 请执行者本人的客户端
+打开功法手感设置。S2C 原始 Protobuf：
+
+```proto
+enum CombatScreen { COMBAT_SCREEN_UNSPECIFIED = 0; COMBAT_SCREEN_TECHNIQUE_FEEL = 1; }
+message OpenScreen { CombatScreen screen = 1; }
+```
+
+客户端拒绝空包、超过 16 字节的包和未知界面。服务端只接受玩家执行，客户端没声明该通道时指令失败并提示。
+
 ## 本地文件
 
 客户端 `CombatSlotAccess` 是窗口接入的唯一门面，所有调用与订阅回调都在客户端线程：

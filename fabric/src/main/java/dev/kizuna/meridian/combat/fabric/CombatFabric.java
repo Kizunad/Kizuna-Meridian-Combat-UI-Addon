@@ -5,8 +5,10 @@ import dev.kizuna.meridian.combat.core.CombatHud;
 import dev.kizuna.meridian.combat.core.CombatProtocol;
 import dev.kizuna.meridian.combat.core.KnownProjectionGate;
 import dev.kizuna.meridian.combat.core.PressLimiter;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.CombatScreen;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechnique;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.OpenScreen;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.SlotCommand;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.SlotOperation;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.TechniquePress;
@@ -98,6 +100,23 @@ public final class CombatFabric implements ModInitializer {
         // 客户端不能注册 meridian 根，否则会遮住服务端整棵 /meridian；槽位指令改由服务端节点解析后下发。
         MeridianCommands.register(MeridianCommands.Branch.COMBAT, "slot", MeridianCommands.PLAYER,
                 (node, context) -> CombatCommandTree.attach(node, new SlotCommands()));
+        // 手感设置同样只在客户端本地；由服务端节点解析后请执行者本人的客户端打开界面。
+        MeridianCommands.register(MeridianCommands.Branch.COMBAT, "feel", MeridianCommands.PLAYER,
+                (node, context) -> node.executes(command -> openFeelSettings(command.getSource())));
+    }
+
+    private static int openFeelSettings(CommandSourceStack source) throws CommandSyntaxException {
+        // 控制台没有本地设置，直接报错；客户端没声明接收通道时明确失败，不静默吞掉。
+        ServerPlayer player = source.getPlayerOrException();
+        if (!ServerPlayNetworking.canSend(player, CombatChannels.SCREEN.type())) {
+            source.sendFailure(Component.literal("客户端未安装战斗界面，无法打开功法手感设置"));
+            return 0;
+        }
+        OpenScreen request = OpenScreen.newBuilder()
+                .setScreen(CombatScreen.COMBAT_SCREEN_TECHNIQUE_FEEL)
+                .build();
+        ServerPlayNetworking.send(player, CombatChannels.SCREEN.payload(request.toByteArray()));
+        return 1;
     }
 
     private void disconnect(UUID uuid) {

@@ -1,6 +1,10 @@
 plugins { id 'net.fabricmc.fabric-loom' }
 description = '客户端架势与命令、服务端施放和已学列表同步。'
-repositories { maven { url = 'https://maven.fabricmc.net/' } }
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.wispforest.io/releases' }
+    maven { url = 'https://jitpack.io' }
+}
 
 dependencies {
     // 26.x 不混淆：直接用官方名编译，没有映射，模组依赖也不经重映射。
@@ -14,6 +18,9 @@ dependencies {
     // 功法库与 /meridian 注册点（Framework fabric）以源码组合，依赖处写替换坐标；GameTest 不走完整装配也要在运行时装入。
     implementation 'dev.kizuna.meridian.technique:fabric'
     implementation 'dev.kizuna.meridian:fabric'
+    compileOnly files(kizunaWorkspace.artifact('ui', 'client', false))
+    compileOnly files(kizunaWorkspace.artifact('inventory-ui', '', false))
+    compileOnly libs.owo
     include project(':core')
     include project(':shared')
     // 版本目录条目是 Provider，implementation 不返回依赖对象，嵌套声明单独写。

@@ -64,3 +64,11 @@ message SlotCommand {
   int32 slot = 2;
   string technique_id = 3;
 }
+// 服务端解析 /meridian combat feel 后只发给执行者本人：客户端打开对应的本地设置界面，服务端不读写这些设置。
+enum CombatScreen {
+  COMBAT_SCREEN_UNSPECIFIED = 0;
+  COMBAT_SCREEN_TECHNIQUE_FEEL = 1;
+}
+message OpenScreen {
+  CombatScreen screen = 1;
+}
