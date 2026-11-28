@@ -16,8 +16,7 @@
   "mixins": ["meridian_combat.client.mixins.json"],
   "entrypoints": {
     "main": ["dev.kizuna.meridian.combat.fabric.CombatFabric"],
-    "client": ["dev.kizuna.meridian.combat.fabric.client.CombatClient"],
-    "meridian_settings": ["dev.kizuna.meridian.combat.fabric.client.TechniqueFeelSettingsProvider"]
+    "client": ["dev.kizuna.meridian.combat.fabric.client.CombatClient"]
   },
   "depends": {
     "java": ">=25",

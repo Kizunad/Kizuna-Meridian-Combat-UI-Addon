@@ -9,6 +9,5 @@
   "key.meridian_combat.lock_view": "Link Combat View to Character",
   "key.meridian_combat.face_target": "Face Target Automatically",
   "hud.meridian_combat.stagger.self": "Staggered for %s seconds",
-  "hud.meridian_combat.stagger.target": "Target staggered for %s seconds",
-  "settings.meridian_combat.technique_feel": "Technique feel"
+  "hud.meridian_combat.stagger.target": "Target staggered for %s seconds"
 }

@@ -9,6 +9,5 @@
   "key.meridian_combat.lock_view": "战斗视角与人物联动",
   "key.meridian_combat.face_target": "自动面向目标",
   "hud.meridian_combat.stagger.self": "僵直 %s 秒",
-  "hud.meridian_combat.stagger.target": "目标僵直 %s 秒",
-  "settings.meridian_combat.technique_feel": "功法手感"
+  "hud.meridian_combat.stagger.target": "目标僵直 %s 秒"
 }

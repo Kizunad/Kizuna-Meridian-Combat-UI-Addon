@@ -18,7 +18,6 @@ dependencies {
     // 功法库与 /meridian 注册点（Framework fabric）以源码组合，依赖处写替换坐标；GameTest 不走完整装配也要在运行时装入。
     implementation 'dev.kizuna.meridian.technique:fabric'
     implementation 'dev.kizuna.meridian:fabric'
-    compileOnly files(kizunaWorkspace.artifact('ui', 'client', false))
     compileOnly files(kizunaWorkspace.artifact('inventory-ui', '', false))
     compileOnly libs.owo
     include project(':core')
