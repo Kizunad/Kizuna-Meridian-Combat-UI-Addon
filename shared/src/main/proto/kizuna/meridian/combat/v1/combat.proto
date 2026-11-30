@@ -43,6 +43,15 @@ message KnownTechnique {
   bool guard = 14;
   bool maintained_breathing = 15;
   string active_practice_id = 16; // 本式正在维持时同步实际施放身份
+  // 逐式练招读数：开放练级、有学会记录的式才有；随经验入账变。旧服务端省略时客户端不显示等级。
+  PracticeStanding practice = 17;
+}
+message PracticeStanding {
+  int32 level = 1; // 1–5
+  int64 experience = 2; // 累计经验
+  int64 next_experience = 3; // 下一档累计门槛；满级为 0
+  double multiplier = 4; // 本级威力倍率
+  double next_multiplier = 5; // 下一档倍率；满级为 0
 }
 enum BlockKind {
   BLOCK_NONE = 0;

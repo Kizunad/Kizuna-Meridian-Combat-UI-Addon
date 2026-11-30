@@ -39,8 +39,19 @@ message KnownTechnique {
   string book_name = 10;
   int64 cooldown_end_tick = 11;
   BlockKind block = 13; // 现在放不出的原因：BLOCK_NONE、BLOCK_BODY（身体绑不上）、BLOCK_ITEM（手里的东西不对）、BLOCK_QI（真元不够）、BLOCK_EXERTION（筋肉脏腑没力气）；BLOCK_BUSY（正在放别的式）服务端不发，客户端本地标
+  PracticeStanding practice = 17; // 逐式练招读数；不开放练级或没有学会记录的式省略
+}
+message PracticeStanding {
+  int32 level = 1;            // 1–5
+  int64 experience = 2;       // 累计经验
+  int64 next_experience = 3;  // 下一档累计门槛；满级为 0
+  double multiplier = 4;      // 本级威力倍率
+  double next_multiplier = 5; // 下一档倍率；满级为 0
 }
 ```
+
+`practice` 由功法库 `TechniquePractice.standing` 按同一次读到的 `TechniqueState` 算出，规则见功法库[数据契约](../../../Kizuna-Meridian-Technique-Framework/docs/wiki/Contracts.md)「逐式练招」。
+经验入账会提交身体、推进身体版本，每 5 tick 的轻量读数据此重算并重发；旧客户端忽略这一字段。
 
 JOIN 后排队发送完整快照；客户端晚注册接收通道时再排队补发；`KNOWN_CHANGED` 在 tick 结束合并为完整快照。
 查询从公开宿主的一次 `Inspection.body` 读取 `TechniqueState`，过滤目录已移除的精确引用，

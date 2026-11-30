@@ -4,6 +4,7 @@ import dev.kizuna.meridian.combat.core.CombatHud;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.BlockKind;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechnique;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
+import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.PracticeStanding;
 import dev.kizuna.meridian.core.BodySnapshot;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.BindingOutcome;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.Hand;
@@ -18,6 +19,7 @@ import dev.kizuna.meridian.technique.server.TechniqueAvailability;
 import dev.kizuna.meridian.technique.server.TechniqueBinder;
 import dev.kizuna.meridian.technique.server.TechniqueBreathingPractice;
 import dev.kizuna.meridian.technique.server.TechniqueKnowledge;
+import dev.kizuna.meridian.technique.server.TechniquePractice;
 import dev.kizuna.meridian.technique.server.TechniqueReferenceText;
 import dev.kizuna.meridian.technique.server.TechniqueRegistry;
 import dev.kizuna.meridian.technique.server.TechniqueState;
@@ -76,9 +78,22 @@ final class CombatKnownProjection {
                 entry.setBlock(BlockKind.BLOCK_BODY);
             }
             addDetails(entry, registry, definition, body, outcome);
+            TechniquePractice.standing(progress, definition)
+                    .ifPresent(standing -> entry.setPractice(practice(standing)));
             result.addTechniques(entry.build());
         }
         return result.build();
+    }
+
+    private static PracticeStanding practice(TechniquePractice.Standing standing) {
+        // 满级没有下一档，门槛和倍率都发零。
+        var practice = PracticeStanding.newBuilder()
+                .setLevel(standing.level())
+                .setExperience(standing.experience())
+                .setMultiplier(standing.multiplier());
+        standing.nextExperience().ifPresent(practice::setNextExperience);
+        standing.nextMultiplier().ifPresent(practice::setNextMultiplier);
+        return practice.build();
     }
 
     private static Iterable<TechniqueDefinition> knownDefinitions(TechniqueRegistry registry, BodySnapshot body) {
