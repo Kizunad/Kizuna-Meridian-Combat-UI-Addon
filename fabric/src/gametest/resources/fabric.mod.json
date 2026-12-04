@@ -9,6 +9,7 @@
     "fabric-gametest": [
       "dev.kizuna.meridian.combat.gametest.CombatGameTest",
       "dev.kizuna.meridian.combat.gametest.CombatGuardGameTest",
+      "dev.kizuna.meridian.combat.gametest.CombatReasonGameTest",
       "dev.kizuna.meridian.combat.gametest.CombatViewGameTest"
     ],
     "meridian_technique_catalog": ["dev.kizuna.meridian.combat.gametest.CombatTestHost"],

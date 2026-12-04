@@ -208,7 +208,7 @@ public final class CombatFabric implements ModInitializer {
         } else {
             var outcome = TechniqueFabric.service().cast(player.getUUID(), request);
             if (outcome.getFailure() != TechniqueFailure.TECHNIQUE_FAILURE_UNSPECIFIED) {
-                player.sendSystemMessage(Component.literal(outcome.getReason()), true /* overlay */);
+                player.sendSystemMessage(CastReasons.message(outcome.getReason()), true /* overlay */);
             }
         }
         pendingKnown.add(player.getUUID());
@@ -224,13 +224,7 @@ public final class CombatFabric implements ModInitializer {
         if (outcome.getFailure() == TechniqueFailure.TECHNIQUE_FAILURE_UNSPECIFIED) {
             session.started(pressId, request);
         } else {
-            String reason = outcome.getReason();
-            Component message = switch (reason) {
-                case "meridian_human_host.guard.broken", "meridian_human_host.guard.weak" ->
-                        Component.translatable(reason);
-                default -> Component.literal(reason);
-            };
-            player.sendSystemMessage(message, true /* overlay */);
+            player.sendSystemMessage(CastReasons.message(outcome.getReason()), true /* overlay */);
         }
     }
 
@@ -258,7 +252,7 @@ public final class CombatFabric implements ModInitializer {
             TechniqueInputBuffer.clear(uuid, request.getCastId());
             var outcome = TechniqueFabric.service().endActive(uuid, request);
             if (outcome.getFailure() != TechniqueFailure.TECHNIQUE_FAILURE_UNSPECIFIED) {
-                player.sendSystemMessage(Component.literal(outcome.getReason()), true /* overlay */);
+                player.sendSystemMessage(CastReasons.message(outcome.getReason()), true /* overlay */);
             }
         } catch (RuntimeException failure) {
             LOGGER.warn("战斗收势失败：{}", player.getUUID(), failure);
