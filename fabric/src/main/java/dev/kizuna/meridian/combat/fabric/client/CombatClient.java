@@ -89,6 +89,9 @@ public final class CombatClient implements ClientModInitializer {
         instance = this;
         CombatSettingsAccess.initialize(this);
         ClientTickEvents.START_CLIENT_TICK.register(this::tick);
+        // 原版快捷操作键缺省 G 和守式同键：首次启动、玩家没改过时解绑一次（见 QuickActionsDefault）。
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
+                QuickActionsDefault::apply);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> join(client));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnect());
         registerKnown();
