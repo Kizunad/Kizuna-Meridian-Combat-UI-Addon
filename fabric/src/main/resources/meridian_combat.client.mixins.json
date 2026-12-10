@@ -10,7 +10,8 @@
     "EntityMovementMixin",
     "ClientPlayerMixin",
     "LivingEntityJumpMixin",
-    "CameraMixin"
+    "CameraMixin",
+    "MinecraftAttackInvoker"
   ],
   "injectors": { "defaultRequire": 1 }
 }

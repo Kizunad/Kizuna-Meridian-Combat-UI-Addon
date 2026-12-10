@@ -18,6 +18,8 @@ abstract class ClientPlayerMixin {
         var controller = CombatViewController.forShoulder(player);
         if (controller != null) {
             controller.turn(player);
+        } else {
+            CombatViewController.turnFirstPerson(player);
         }
     }
 

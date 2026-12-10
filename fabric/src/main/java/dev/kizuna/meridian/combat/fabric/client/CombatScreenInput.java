@@ -40,7 +40,7 @@ final class CombatScreenInput {
         }
     }
 
-    private static boolean physicalDown(Minecraft client, InputConstants.Key key) {
+    static boolean physicalDown(Minecraft client, InputConstants.Key key) {
         // 未绑定和扫描码不交给 GLFW 键码查询，鼠标独立检查。
         var type = key.getType();
         int value = key.getValue();

@@ -15,6 +15,10 @@ import net.minecraft.world.phys.Vec3;
 /** 把纯 Java 视角会话接到客户端实体、按键与原版视角设置。 */
 public final class CombatViewController {
     private static final float LOOK_DEGREES = 0.15f;
+    /** 附属请求转向一个实体时最多转多久；转到了就提前结束。 */
+    private static final long AIM_NANOS = 1_000_000_000L;
+    /** 和目标的角差都在这以内就算已经对准。 */
+    private static final float AIM_TOLERANCE_DEGREES = 2.0f;
     private static CombatViewController instance;
     private final CombatProfiles profiles;
     private final CombatView view;
@@ -24,6 +28,8 @@ public final class CombatViewController {
     private Object sessionWorld;
     private Entity sessionPlayer;
     private boolean clipped;
+    private Entity aim;
+    private long aimUntilNanos;
 
     public CombatViewController(CombatProfiles profiles) {
         // 客户端初始化之前 Mixin 可执行，但此时不接管游戏行为。
@@ -49,8 +55,12 @@ public final class CombatViewController {
         // 原视角只在首次进入时记录；所有退出原因均恢复同一快照。
         boolean valid = state == CombatInput.State.ACTIVE && client.player != null
                 && client.getCameraEntity() == client.player && client.player.isAlive() && !client.player.isSpectator();
+        if (!valid) {
+            aim = null;
+        }
         if (sessionWorld != client.level || sessionPlayer != client.player) {
             invalidate();
+            aim = null;
             sessionWorld = client.level;
             sessionPlayer = client.player;
         }
@@ -114,6 +124,9 @@ public final class CombatViewController {
             player.setXRot(angles.pitch());
             return;
         }
+        if (turnToAim(player, turnLimit)) {
+            return;
+        }
         if (view.locked()) {
             followCamera(player);
             return;
@@ -123,6 +136,46 @@ public final class CombatViewController {
         float target = CombatViewMath.movementYaw(move.y, move.x, view.camera().yaw(), currentYaw);
         float yaw = CombatViewMath.turnYaw(currentYaw, target, turnLimit);
         player.setYRot(yaw);
+    }
+
+    void aim(Entity entity, long nowNanos) {
+        // 附属请求人物转向一个实体：玩家自己锁定的目标仍然优先，转到了或者过了时限就放手。
+        aim = entity;
+        aimUntilNanos = nowNanos + AIM_NANOS;
+    }
+
+    public static void turnFirstPerson(LocalPlayer player) {
+        // 第一人称不接管人物朝向，只有附属请求转向时才按同一转速转过去。
+        CombatViewController controller = instance;
+        var client = Minecraft.getInstance();
+        if (controller == null || !controller.view.active() || controller.view.shoulder()
+                || client.getCameraEntity() != player || client.gui.screen() != null) {
+            return;
+        }
+        controller.turnToAim(player, controller.profiles.view().turnDegreesPerTick());
+    }
+
+    private boolean turnToAim(LocalPlayer player, float turnLimit) {
+        // 转向请求失效（实体没了、换了世界、过了时限）时清掉；对准以后也清掉，交还鼠标。
+        if (aim == null) {
+            return false;
+        }
+        if (aim.isRemoved() || aim.level() != player.level() || System.nanoTime() > aimUntilNanos) {
+            aim = null;
+            return false;
+        }
+        Vec3 delta = CombatTargets.aim(aim).subtract(player.getEyePosition());
+        var offset = new CombatCamera.Offset(delta.x, delta.y, delta.z);
+        var angles = CombatViewMath.face(offset, facing(player), turnLimit);
+        var exact = CombatViewMath.face(offset, facing(player), Float.MAX_VALUE);
+        player.setYRot(angles.yaw());
+        player.setXRot(angles.pitch());
+        float yawError = Math.abs(CombatViewMath.wrapYaw(exact.yaw() - angles.yaw()));
+        float pitchError = Math.abs(exact.pitch() - angles.pitch());
+        if (yawError <= AIM_TOLERANCE_DEGREES && pitchError <= AIM_TOLERANCE_DEGREES) {
+            aim = null;
+        }
+        return true;
     }
 
     private void followCamera(LocalPlayer player) {
@@ -151,6 +204,11 @@ public final class CombatViewController {
     String toggleTarget(Minecraft client) {
         // 按键入口已校验第三人称和无界面，实体选择与清理集中维护。
         return targets.toggle(client, profiles.stance().targetRadius());
+    }
+
+    Entity lockedTarget() {
+        // 附属选目标时先看玩家自己锁定的。
+        return targets.current();
     }
 
     String targetName() {

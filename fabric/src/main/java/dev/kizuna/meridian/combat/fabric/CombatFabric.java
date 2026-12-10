@@ -53,6 +53,7 @@ import java.util.UUID;
 public final class CombatFabric implements ModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("meridian_combat");
     private static final int REFRESH_TICKS = 5;
+    private static CombatFabric instance;
     private final Map<UUID, KnownTechniques> sentKnown = new HashMap<>();
     private final PressLimiter limiter = new PressLimiter();
     private final Map<ServerGamePacketListenerImpl, CombatGuardSession> guards = new HashMap<>();
@@ -67,6 +68,7 @@ public final class CombatFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         // JOIN 延后一 tick 推送，保证各宿主均完成玩家认领。
+        instance = this;
         ServerPlayNetworking.registerGlobalReceiver(CombatChannels.PRESS.type(),
                 (payload, context) -> receive(context.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(CombatChannels.RELEASE.type(),
@@ -161,6 +163,19 @@ public final class CombatFabric implements ModInitializer {
         } catch (IllegalArgumentException invalid) {
             return;
         }
+        handle(player, press);
+    }
+
+    /**
+     * 附属替玩家按一式（例如自动攻击在服务端挑好的式），和数字键的施放请求走同一条路：输入缓冲、守式、运功、拒绝原因都一样。
+     * 只在服务端线程调用；调用方自己负责限流。
+     */
+    public static void press(ServerPlayer player, TechniquePress press) {
+        Objects.requireNonNull(instance, "Combat 服务端尚未初始化").handle(player, press);
+    }
+
+    private void handle(ServerPlayer player, TechniquePress press) {
+        // 解码之后的施放处理，数字键和附属共用。
         if (player.hasDisconnected()) {
             return;
         }

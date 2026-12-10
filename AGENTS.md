@@ -5,7 +5,7 @@
 - `shared/` 只放 Protobuf；`core/` 是 Java 25 纯 Java；`fabric/` 适配 Minecraft 26.2，用 Mojang 官方名，Loom 1.19.3 不重映射，开发运行与安装共用 `build/libs` 的发布 JAR。
 - 硬依赖功法框架公开接口与 Framework 的 `/meridian` 注册点，不依赖 Human、Inventory UI 或具体功法内容。
 - 槽位只保存在客户端；服务端逐次调用 TechniqueService 校验，不持有槽位。
-- 范围为架势、十槽、槽位指令（服务端节点下发、客户端本地保存）、动作栏和第一人称/越肩两模式，包含十槽图标 HUD；不做动画、连招或预输入。
+- 范围为架势、十槽、槽位指令（服务端节点下发、客户端本地保存）、动作栏和第一人称/越肩两模式，包含十槽图标 HUD；不做动画。连招和自动攻击由两个附属做（Kizuna-Meridian-Combo-Addon、Kizuna-Meridian-Auto-Attack-Addon），本仓只给它们留公开口子，见 docs/wiki/Contracts.md「附属口子」。
 - 镜头、移动换算与模式会话逻辑放 core；客户端 Mixin 只连接原版输入、实体和渲染。
 - 网络线程只接纳限流后的有界字节，服务端线程解码并处理。
 - 文档唯一编辑源为 `docs/wiki/`，README 仅作入口。

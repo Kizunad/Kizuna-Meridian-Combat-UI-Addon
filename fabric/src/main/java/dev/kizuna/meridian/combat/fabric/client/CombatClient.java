@@ -8,13 +8,18 @@ import dev.kizuna.meridian.combat.core.CombatInput;
 import dev.kizuna.meridian.combat.core.CombatHud;
 import dev.kizuna.meridian.combat.core.CombatProfiles;
 import dev.kizuna.meridian.combat.core.CombatProtocol;
+import dev.kizuna.meridian.combat.core.PressTickets;
 import dev.kizuna.meridian.combat.core.CombatSlots;
 import dev.kizuna.meridian.combat.core.CombatViewSettings;
 import dev.kizuna.meridian.combat.core.CombatStanceSettings;
 import dev.kizuna.meridian.combat.fabric.CombatChannels;
+import dev.kizuna.meridian.combat.fabric.mixin.client.MinecraftAttackInvoker;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.SlotCommand;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.TechniquePress;
 import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
+import dev.kizuna.meridian.technique.fabric.client.TechniqueCastStatusClient;
+import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.CastStatus;
+import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.TechniqueFailure;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -69,6 +74,7 @@ public final class CombatClient implements ClientModInitializer {
     private int practicePressId;
     private CombatSlotAccess.Connection connection = CombatSlotAccess.Connection.DISCONNECTED;
     private final Set<Integer> configurationKeys = new HashSet<>();
+    private final PressTickets tickets = new PressTickets();
 
     @Override
     public void onInitializeClient() {
@@ -87,6 +93,7 @@ public final class CombatClient implements ClientModInitializer {
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, KEY_CATEGORY));
         guard = new CombatGuardInput(KEY_CATEGORY, input::state, () -> known);
         instance = this;
+        TechniqueCastStatusClient.addListener(new PressReceipts());
         CombatSettingsAccess.initialize(this);
         ClientTickEvents.START_CLIENT_TICK.register(this::tick);
         // 原版快捷操作键缺省 G 和守式同键：首次启动、玩家没改过时解绑一次（见 QuickActionsDefault）。
@@ -155,8 +162,10 @@ public final class CombatClient implements ClientModInitializer {
         }
         profiles.enter(key, Instant.now());
         connection = CombatSlotAccess.Connection.CONNECTED;
+        tickets.clear();
         save(client, "");
         publishSlots();
+        CombatProfileAccess.enter(key);
     }
 
     private void disconnect() {
@@ -167,7 +176,9 @@ public final class CombatClient implements ClientModInitializer {
         connection = CombatSlotAccess.Connection.DISCONNECTED;
         configurationKeys.clear();
         guard.disconnect();
+        tickets.clear();
         publishSlots();
+        CombatProfileAccess.leave();
         CombatInput.State before = input.state();
         input.reconcile(CombatInput.Availability.DISCONNECTED);
         notifyStance(before);
@@ -336,10 +347,93 @@ public final class CombatClient implements ClientModInitializer {
         consumeSettingsKeys(client);
         if (input.consumesHotbar(availability, screen)) {
             consumeSlots(client);
+            dispatchLeftClick(client, CombatLeftClick.Scope.ACTIVE);
         } else {
             while (slotTenKey.consumeClick()) {
                 // 独立按键在架势外不产生行为，也不积存到下次进入。
             }
+            dispatchLeftClick(client, CombatLeftClick.Scope.INACTIVE);
+        }
+        CombatPresses.publish(tickets.expire(CombatHudRenderer.nowMillis()));
+    }
+
+    private void dispatchLeftClick(Minecraft client, CombatLeftClick.Scope scope) {
+        // 有附属占用左键时，架势内把原版左键的点击和按住都取走交给它，原版这一 tick 不攻击也不挖方块；
+        // 架势外和开着界面时左键归原版，占用者只收到 INACTIVE 好停下自己的序列。
+        if (!CombatLeftClick.claimed()) {
+            return;
+        }
+        if (scope == CombatLeftClick.Scope.INACTIVE) {
+            CombatLeftClick.dispatch(new CombatLeftClick.Input(scope, 0, CombatLeftClick.Held.UP));
+            return;
+        }
+        var attack = client.options.keyAttack;
+        int clicks = 0;
+        while (attack.consumeClick()) {
+            clicks++;
+        }
+        var held = CombatLeftClick.Held.UP;
+        if (CombatScreenInput.physicalDown(client, InputConstants.getKey(attack.saveString()))) {
+            held = CombatLeftClick.Held.DOWN;
+        }
+        attack.setDown(false /* pressed */);
+        CombatLeftClick.dispatch(new CombatLeftClick.Input(scope, clicks, held));
+    }
+
+    public static KeyMapping.Category keyCategory() {
+        // 附属的按键登记在同一个「经脉战斗」分类里，玩家在一处改键。
+        return KEY_CATEGORY;
+    }
+
+    static CombatClient instance() {
+        // 公开门面经它找到客户端入口；初始化前为空。
+        return instance;
+    }
+
+    static void vanillaAttack() {
+        // 照原版左键攻击一次，原版自己的挥空冷却照常生效。
+        ((MinecraftAttackInvoker) Minecraft.getInstance()).combat$startAttack();
+    }
+
+    CombatPresses.Press pressTechnique(String techniqueId) {
+        // 附属的按键与数字键共用同一条发包路径；先登记票再发包，回音不会早于登记。
+        var client = Minecraft.getInstance();
+        String refusal = pressRefusal(client, techniqueId);
+        if (!refusal.isEmpty()) {
+            return new CombatPresses.Press(0, refusal);
+        }
+        long ticket = tickets.issue(techniqueId, CombatHudRenderer.nowMillis());
+        send(client, techniqueId);
+        return new CombatPresses.Press(ticket, "");
+    }
+
+    private String pressRefusal(Minecraft client, String techniqueId) {
+        // 没连接、服务器没有施放通道、没学会、守式都不发包，原因原样交给调用方。
+        if (connection != CombatSlotAccess.Connection.CONNECTED || client.player == null
+                || !ClientPlayNetworking.canSend(CombatChannels.PRESS.type())) {
+            return "尚未连接支持战斗架势的世界";
+        }
+        for (var technique : known.getTechniquesList()) {
+            if (technique.getId().equals(techniqueId) && technique.getGuard()) {
+                return Component.translatable("message.meridian_combat.guard_slot").getString();
+            }
+            if (technique.getId().equals(techniqueId)) {
+                return "";
+            }
+        }
+        return "这门功法尚未学会";
+    }
+
+    /** 功法库的施放状态副本说某一式起手了或者没放出来，就结掉对应的票。 */
+    private final class PressReceipts implements TechniqueCastStatusClient.Listener {
+        @Override
+        public void started(CastStatus status) {
+            CombatPresses.publish(tickets.started(status.getTechniqueId()));
+        }
+
+        @Override
+        public void rejected(String technique, TechniqueFailure failure) {
+            CombatPresses.publish(tickets.rejected(technique, failure.name()));
         }
     }
 
@@ -561,24 +655,38 @@ public final class CombatClient implements ClientModInitializer {
     }
 
     private void press(Minecraft client, int number) {
-        // 越肩出招取人物当前朝向；无输入传零，第一人称保留原有移动方向语义。
+        // 附属认领了这一键（例如绑了连招）就交给它；否则照槽位施放。
         renderer.press(number);
+        if (CombatSlotKeys.dispatch(number) == CombatSlotKeys.Decision.TAKEN) {
+            return;
+        }
         CombatSlots.Selection selection = slots.select(number);
         String reason = selection.reason();
         if (!reason.isEmpty()) {
             actionbar(client, reason);
             return;
         }
+        send(client, selection.techniqueId());
+    }
+
+    CombatDirection castDirection() {
+        // 越肩出招取人物当前朝向；无输入传零，第一人称保留原有移动方向语义。
+        var client = Minecraft.getInstance();
         var options = client.options;
         int forward = axis(options.keyUp, options.keyDown);
         int sideways = axis(options.keyLeft, options.keyRight);
-        CombatDirection direction = views.view().castDirection(forward, sideways, client.player.getYRot());
+        return views.view().castDirection(forward, sideways, client.player.getYRot());
+    }
+
+    private void send(Minecraft client, String techniqueId) {
+        // 方向与数字键同一套换算，运功式另带连接内递增序号。
+        CombatDirection direction = castDirection();
         var request = TechniquePress.newBuilder()
-                .setTechniqueId(selection.techniqueId())
+                .setTechniqueId(techniqueId)
                 .setMoveX(direction.x())
                 .setMoveZ(direction.z());
         for (var technique : known.getTechniquesList()) {
-            if (technique.getMaintainedBreathing() && technique.getId().equals(selection.techniqueId())) {
+            if (technique.getMaintainedBreathing() && technique.getId().equals(techniqueId)) {
                 practicePressId = Math.incrementExact(practicePressId);
                 request.setPracticePressId(practicePressId);
                 request.setEndPracticeId(technique.getActivePracticeId());

@@ -173,3 +173,32 @@ Combat 不依赖 Meridian UI、Inventory UI 或 owo。目标 UUID、实体引用
 ## 施放拒绝的动作栏文字
 
 普通按键失败与预输入到期共用功法库的回执文字。回执含 `translation_key` 时，客户端用当前语言显示对应条目，缺译时显示 `reason`。仅含原因的旧回执直接显示原因。
+
+## 附属口子
+
+给连招、自动攻击这类附属用的公开接口。都只增不改，本仓不知道有哪些附属在用；客户端的全部在客户端线程调用。
+
+- `core.ProtectedJsonFile`：受保护的本地 JSON 文件。`load(decoder)` 读不出、超过 1 MiB 或解码抛错时保留原件并禁止本会话写回（`writable()` 为 false）；
+  `save(JsonObject)` 写同目录临时文件再原子替换。十槽文件 `CombatConfigFile` 也改用它，行为不变。
+- `core.PressTickets`：按键回执票据。发一次按键领一张票，服务端施放状态「起手」或「被拒」按同一式最早的一张结账，超时（默认 1.5 秒，200–10000 毫秒）记为没放出来。
+- `fabric.client.CombatPresses`：`press(techniqueId)` 按数字键同一条路发一式并返回票号（发不出时票号为 0、带原因）；
+  `busy(techniqueId)` 此刻按它会不会被正在放的式挡住；`occupied()` 正在放的式还没到收招段；`direction()` 此刻施放会带的移动方向；
+  `listen(consumer)` 订阅票据结果，返回的 `AutoCloseable` 用完释放。
+- `fabric.client.CombatLeftClick`：架势内左键的占用权。`claim(owner)` 后到者得，前一个收到 `revoked()`；占着时每 tick 收到 `Input(scope, clicks, held)`，
+  原版攻击键的点击由本仓吃掉、不再走原版；`vanillaAttack()` 替占用者做一次原版左键。没有占用者时左键是原版。
+- `fabric.client.CombatSlotKeys`：数字键。`observe(observer)` 每次按下都先通知；`intercept(interceptor)` 返回 `TAKEN` 就不再按十槽施放。
+- `fabric.client.CombatHudAddons`：`statusLine(supplier)` 在图标栏上方加一行状态文字（几家同时有就用「·」连起来）；`slotOverlay(overlay)` 给某个槽画自己的内容。
+- `fabric.client.CombatProfileAccess`：`current()` 当前世界分档键（和十槽同一套 `server:`/`world:`）；`subscribe(runnable)` 进出世界时通知。
+- `fabric.client.CombatAim`：`face(entity)` 在一秒内把人物转向目标（第一人称和越肩都转）；`locked()` 当前锁定的目标。
+- `fabric.client.CombatClient.keyCategory()`：「经脉战斗」按键分类，附属的按键登记在这里。
+- 服务端 `fabric.CombatFabric.press(player, TechniquePress)`：替玩家按一式，和数字键收包后的处理完全同路（输入缓冲、守式、运功、拒绝原因）；调用方自己限流。
+
+### 连招文件
+
+`config/kizuna-meridian-combo.json`，连招附属写，本仓不读。格式版本 1，形状和字段界限见连招附属 `docs/wiki/Home.md`「本地文件」；保护方式同十槽文件（用 `ProtectedJsonFile`）。
+
+### 自动攻击的服务器开关
+
+游戏规则 `meridian_auto_attack:auto_attack`（布尔，默认 true，玩家分类），由自动攻击附属登记。关掉后服务端对每个请求都答「已关闭」，
+并在一秒内把 `{enabled=false}` 推给在线玩家，客户端随即关掉开关、不再发请求。网络包是自动攻击附属自己的三个通道
+（`meridian_auto_attack:request`、`result`、`rules`），本仓不经手。

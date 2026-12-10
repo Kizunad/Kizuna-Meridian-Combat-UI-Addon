@@ -12,6 +12,10 @@ public final class CombatHudLayout {
     public static final int WIDTH = (CombatIds.SLOT_COUNT - 1) * SLOT_PITCH + SLOT_SIZE;
     /** 僵直提示写在槽条上边缘之上的这一行；它和槽条之间留给施放条。 */
     public static final int STAGGER_Y = -15;
+    /** 附属状态行写在僵直提示再往上的一行。 */
+    public static final int ADDON_LINE_Y = -25;
+    /** 有附属状态行时，动作栏消息要再往上让出这么高。 */
+    public static final int ADDON_LINE_HEIGHT = STAGGER_Y - ADDON_LINE_Y;
     /** 原版动作栏消息的中线离屏幕底边的距离。 */
     public static final int VANILLA_MESSAGE_OFFSET = 68;
     /** 动作栏一行连底衬在中线之下占的高度：文字从中线上 4 像素起笔、行高 9，底衬再多 2 像素。 */
@@ -44,6 +48,11 @@ public final class CombatHudLayout {
         // 架势中动作栏消息整行移到槽条和僵直提示之上，留一像素空隙；原版位置本就在上方时不动。
         int centerOffset = barTopOffset - STAGGER_Y + MESSAGE_BELOW_CENTER + MESSAGE_GAP;
         return Math.max(0, centerOffset - VANILLA_MESSAGE_OFFSET);
+    }
+
+    public static int messageLiftWithAddonLine(int barTopOffset) {
+        // 槽条上方多了一行附属状态时，动作栏消息整行再让出一行，不压在状态文字上。
+        return messageLift(barTopOffset + ADDON_LINE_HEIGHT);
     }
 
     public static int cooldownTop(double fraction) {

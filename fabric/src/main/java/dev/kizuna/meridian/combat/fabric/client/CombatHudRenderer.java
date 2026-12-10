@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+import static dev.kizuna.meridian.combat.core.CombatHudLayout.ADDON_LINE_Y;
 import static dev.kizuna.meridian.combat.core.CombatHudLayout.ICON_INSET;
 import static dev.kizuna.meridian.combat.core.CombatHudLayout.ICON_SIZE;
 import static dev.kizuna.meridian.combat.core.CombatHudLayout.SLOT_PITCH;
@@ -71,6 +72,7 @@ final class CombatHudRenderer {
     private static final int BUFFERED_COLOR = 0xffffffff;
     private static final int CURSOR_COLOR = 0xffffffff;
     private static final long NANOS_PER_MILLI = 1_000_000;
+    private static final String ADDON_SEPARATOR = "　·　";
     private static final long MILLIS_PER_SECOND = 1000;
     private final CombatHud hud;
     private final CombatProfiles profiles;
@@ -130,6 +132,7 @@ final class CombatHudRenderer {
         slots.forEach(slot -> drawMark(context, slot));
         drawCastBar(context, cast);
         drawStaggers(context, client);
+        drawAddonLine(context, client);
         matrices.popMatrix();
         feedback.advanceFrame();
     }
@@ -175,14 +178,34 @@ final class CombatHudRenderer {
         }
     }
 
+    private static void drawAddonLine(GuiGraphicsExtractor context, Minecraft client) {
+        // 附属的状态文字连成一行，靠左写在僵直提示上一行；超出槽条宽度的部分折到下一行的不画。
+        var texts = CombatHudAddons.statusTexts();
+        if (texts.isEmpty()) {
+            return;
+        }
+        var line = Component.empty();
+        for (int index = 0; index < texts.size(); index++) {
+            if (index > 0) {
+                line.append(ADDON_SEPARATOR);
+            }
+            line.append(texts.get(index));
+        }
+        var firstLine = client.font.split(line, CombatHudLayout.WIDTH).getFirst();
+        context.text(client.font, firstLine, 0, ADDON_LINE_Y, TEXT_COLOR);
+    }
+
     private static String seconds(long millis) {
         // 僵直不足一秒，保留一位小数才看得出长短。
         return String.format(Locale.ROOT, "%.1f", (double) millis / MILLIS_PER_SECOND);
     }
 
     static int messageLift(Minecraft client) {
-        // 槽条随生命值行数上移时，动作栏消息跟着抬到它上方。
-        return CombatHudLayout.messageLift(bottomOffset(client));
+        // 槽条随生命值行数上移时，动作栏消息跟着抬到它上方；有附属状态行时再让出一行。
+        if (CombatHudAddons.statusTexts().isEmpty()) {
+            return CombatHudLayout.messageLift(bottomOffset(client));
+        }
+        return CombatHudLayout.messageLiftWithAddonLine(bottomOffset(client));
     }
 
     private static int bottomOffset(Minecraft client) {
@@ -199,13 +222,23 @@ final class CombatHudRenderer {
     private void drawSlot(GuiGraphicsExtractor context, Minecraft client, CombatHud.Slot slot, int x) {
         // 相邻槽只绘制一次共享边，避免半透明外框重复混合；GUI 贴图管线自带半透明混合。
         var frame = feedback.frame(slot.number());
-        int frameIndex = frameIndex(slot.state(), frame);
+        var overlay = CombatHudAddons.overlay(slot.number());
+        CombatHud.State frameState = slot.state();
+        if (overlay.isPresent()) {
+            frameState = CombatHud.State.AVAILABLE;
+        }
+        int frameIndex = frameIndex(frameState, frame);
         int width = SLOT_PITCH;
         if (slot.number() == CombatIds.SLOT_COUNT) {
             width = SLOT_SIZE;
         }
         context.blit(RenderPipelines.GUI_TEXTURED, FRAMES, x, 0, frameIndex * SLOT_SIZE, 0,
                 width, SLOT_SIZE, FRAME_COUNT * SLOT_SIZE, SLOT_SIZE);
+        if (overlay.isPresent()) {
+            // 附属接管的槽（例如数字键绑了连招）只画槽框，里面由附属画。
+            overlay.get().draw(context, slot.number(), x, 0, SLOT_SIZE);
+            return;
+        }
         if (slot.state() == CombatHud.State.EMPTY) {
             return;
         }

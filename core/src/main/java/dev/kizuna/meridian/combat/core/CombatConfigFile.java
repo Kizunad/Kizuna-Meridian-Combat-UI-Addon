@@ -4,85 +4,53 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
-/** 损坏文件只读保护；正常保存使用同目录临时文件整份替换。 */
+/** 十槽与视角配置的格式；文件保护（大小上限、只读保护、整份替换）交给 {@link ProtectedJsonFile}。 */
 public final class CombatConfigFile {
     public static final int FORMAT_VERSION = 3;
     private static final String LEGACY_VERSION = "1";
     private static final String VIEW_VERSION = "2";
-    private static final int MAX_FILE_BYTES = 1_048_576;
-    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
-    private final Path path;
-    private boolean writable = true;
+    private static final Gson JSON = new GsonBuilder().create();
+    private final ProtectedJsonFile file;
 
     public CombatConfigFile(Path path) {
         // 路径由客户端配置目录提供，不依赖进程当前目录。
-        this.path = path.toAbsolutePath();
+        this.file = new ProtectedJsonFile(path, "meridian-combat-");
     }
 
     public CombatProfiles load() throws IOException {
         // 任何解析失败都保留原件，本次会话可继续使用空配置。
-        if (!Files.exists(path)) {
-            return new CombatProfiles();
-        }
-        try (var input = Files.newInputStream(path)) {
-            byte[] bytes = input.readNBytes(MAX_FILE_BYTES + 1);
-            if (bytes.length > MAX_FILE_BYTES) {
-                throw new IllegalArgumentException("战斗配置超过大小上限");
-            }
-            JsonObject root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-            String version = root.get("format_version").getAsString();
-            if (!Integer.toString(FORMAT_VERSION).equals(version)
-                    && !LEGACY_VERSION.equals(version) && !VIEW_VERSION.equals(version)) {
-                throw new IllegalArgumentException("战斗配置版本不受支持");
-            }
-            return decode(root);
-        } catch (RuntimeException | IOException failure) {
-            writable = false;
+        try {
+            return file.load(CombatConfigFile::decodeVersioned).orElseGet(CombatProfiles::new);
+        } catch (IOException failure) {
             throw new IOException("战斗配置无法读取，原文件已保留，本次使用空配置", failure);
         }
     }
 
     public boolean writable() {
         // 调用方可提示只在内存生效，不能覆盖损坏或更新版本的原文件。
-        return writable;
+        return file.writable();
     }
 
     public void save(CombatProfiles profiles) throws IOException {
-        // 只读保护在创建临时文件之前检查。
-        if (!writable) {
-            throw new IOException("战斗配置处于只读保护，原文件已保留");
-        }
-        JsonObject root = encode(profiles);
-        Path parent = path.getParent();
-        Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, "meridian-combat-", ".tmp");
-        try {
-            Files.writeString(temporary, JSON.toJson(root), StandardCharsets.UTF_8);
-            replace(temporary);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        // 只读保护、临时文件与整份替换由公共文件保护处理。
+        file.save(encode(profiles));
     }
 
-    private void replace(Path temporary) throws IOException {
-        // 不支持原子移动的文件系统仍只执行完整文件替换。
-        try {
-            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+    private static CombatProfiles decodeVersioned(JsonObject root) {
+        // 先认版本再解码，不认识的版本和损坏同样保护原件。
+        String version = root.get("format_version").getAsString();
+        if (!Integer.toString(FORMAT_VERSION).equals(version)
+                && !LEGACY_VERSION.equals(version) && !VIEW_VERSION.equals(version)) {
+            throw new IllegalArgumentException("战斗配置版本不受支持");
         }
+        return decode(root);
     }
 
     private static CombatProfiles decode(JsonObject root) {
