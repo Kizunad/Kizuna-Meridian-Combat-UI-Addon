@@ -223,7 +223,7 @@ public final class CombatViewController {
     CombatCameraEdit beginPreview() {
         // 草稿只覆盖当前有效会话，进入时解除自动朝向。
         if (forShoulder(Minecraft.getInstance().player) != this || preview != null) {
-            throw new IllegalStateException("须先 R 进入架势、V 切到越肩模式");
+            throw new IllegalStateException("先按 R 进入战斗架势，按 V 切越肩视角后生效");
         }
         targets.clear();
         previewAngles = view.camera();

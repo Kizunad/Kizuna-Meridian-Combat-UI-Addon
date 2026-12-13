@@ -385,23 +385,23 @@ public final class CombatHudClientTest implements ClientModInitializer {
         // 真元、力气不够：图标变灰、右下角叠原因角标，不标红框；还在冷却里的照冷却画，角标照叠。
         var shortQi = available.toBuilder()
                 .setId("hud:short_qi")
-                .setUnavailableReason("真元不济")
+                .setUnavailableReason("真元不足")
                 .setBlock(BlockKind.BLOCK_QI)
                 .build();
         var shortStrength = available.toBuilder()
                 .setId("hud:short_strength")
-                .setUnavailableReason("气力不继")
+                .setUnavailableReason("力量不足")
                 .setBlock(BlockKind.BLOCK_EXERTION)
                 .build();
         var coolingShortQi = cooldown.toBuilder()
                 .setId("hud:cooling_short_qi")
-                .setUnavailableReason("真元不济")
+                .setUnavailableReason("真元不足")
                 .setBlock(BlockKind.BLOCK_QI)
                 .build();
         // 手里的东西不对：和真元、力气不够一样变灰，角标是一把小剑。
         var wrongItem = available.toBuilder()
                 .setId("hud:wrong_item")
-                .setUnavailableReason("手里的东西不对")
+                .setUnavailableReason("手持物品不符")
                 .setBlock(BlockKind.BLOCK_ITEM)
                 .build();
         return KnownTechniques.newBuilder()

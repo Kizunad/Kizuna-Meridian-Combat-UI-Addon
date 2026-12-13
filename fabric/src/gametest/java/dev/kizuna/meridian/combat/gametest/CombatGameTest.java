@@ -121,7 +121,7 @@ public final class CombatGameTest {
             TechniqueFabric.service().tick();
             context.assertFalse(TechniqueState.read(fixture.body.current()).hasActiveCast(), "起手完成后没有收势");
             fixture.press(press(CombatTestContent.TECHNIQUE, 0, 0));
-            context.assertTrue(fixture.overlays().get(2).equals("气息尚未平复"), "冷却原因没有中文回传");
+            context.assertTrue(fixture.overlays().get(2).equals("招式冷却中"), "冷却原因没有中文回传");
         }
         context.succeed();
     }
@@ -383,7 +383,7 @@ public final class CombatGameTest {
             // 功法书详情页的明细跟着同一条消息来：卷轴那三行在前，后面是境界。测试式没有槽位，所以没有部位行。
             var details = technique.getDetailsList();
             context.assertTrue(details.size() > DETAIL_ROWS && details.get(0).startsWith("真元：")
-                    && details.get(DETAIL_ROWS - 1).startsWith("持物："), "功法明细未同步：" + details);
+                    && details.get(DETAIL_ROWS - 1).startsWith("手持："), "功法明细未同步：" + details);
             context.assertTrue(details.contains("境界：游炁以上"), "明细里没有最低境界：" + details);
         }
         context.succeed();

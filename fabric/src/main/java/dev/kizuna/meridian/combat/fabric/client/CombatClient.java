@@ -306,7 +306,7 @@ public final class CombatClient implements ClientModInitializer {
     private void requireConnection() {
         // 断线后不允许通过残留窗口修改上一世界的配置。
         if (connection != CombatSlotAccess.Connection.CONNECTED) {
-            throw new IllegalStateException("尚未连接世界，不能配置功法槽位");
+            throw new IllegalStateException("未进入世界，无法配置战斗槽");
         }
     }
 
@@ -451,17 +451,17 @@ public final class CombatClient implements ClientModInitializer {
         // 候选配置写盘成功才发布，失败不会改变正式相机参数。
         if (!file.writable()) {
             return new CombatSettingsAccess.Result(CombatSettingsAccess.Status.FAILED,
-                    "原配置处于保护模式，无法持久化；请退出游戏后修复原文件");
+                    "原配置受保护，无法保存修改；请退出游戏后修复配置文件");
         }
         try {
             file.save(profiles.configured(view, stance));
             profiles.configure(view, stance);
             views.view().configureLock(stance.viewLock());
-            return new CombatSettingsAccess.Result(CombatSettingsAccess.Status.SAVED, "Combat 偏好已保存");
+            return new CombatSettingsAccess.Result(CombatSettingsAccess.Status.SAVED, "战斗设置已保存");
         } catch (IOException failure) {
             LOGGER.warn("Combat 偏好保存失败", failure);
             return new CombatSettingsAccess.Result(CombatSettingsAccess.Status.FAILED,
-                    "Combat 偏好保存失败，请检查配置目录是否可写；草稿已保留，可重试或取消");
+                    "战斗设置保存失败，请检查游戏目录权限；当前修改已保留，可重试或取消");
         }
     }
 
@@ -497,7 +497,7 @@ public final class CombatClient implements ClientModInitializer {
             faceTargetKey.setKey(previousTarget);
             KeyMapping.resetMapping();
             return new CombatSettingsAccess.Result(CombatSettingsAccess.Status.FAILED,
-                    "快捷键保存失败（options.txt），草稿已保留，可重试或取消");
+                    "快捷键保存失败，当前修改已保留，可重试或取消");
         }
     }
 

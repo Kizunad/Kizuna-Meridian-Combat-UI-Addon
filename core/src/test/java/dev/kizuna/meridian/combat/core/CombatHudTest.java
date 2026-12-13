@@ -113,7 +113,7 @@ public final class CombatHudTest {
         // 真元、力气不够：不在冷却时是 SHORT（变灰、不标红框），在冷却里仍照冷却画；两种都带原因类别供叠角标。
         var hud = new CombatHud();
         var bindings = Collections.nCopies(CombatIds.SLOT_COUNT, ID);
-        var lacking = entry().toBuilder().setUnavailableReason("真元不济").setBlock(BlockKind.BLOCK_QI).build();
+        var lacking = entry().toBuilder().setUnavailableReason("真元不足").setBlock(BlockKind.BLOCK_QI).build();
         hud.update(snapshot(lacking));
         var cooling = hud.slots(bindings, NOW_TICK).get(0);
         assertEquals(CombatHud.State.COOLDOWN, cooling.state());
@@ -121,7 +121,7 @@ public final class CombatHudTest {
         var ready = hud.slots(bindings, END_TICK).get(0);
         assertEquals(CombatHud.State.SHORT, ready.state());
         assertEquals(BlockKind.BLOCK_QI, ready.block());
-        hud.update(snapshot(lacking.toBuilder().setUnavailableReason("气力不继").setBlock(BlockKind.BLOCK_EXERTION).build()));
+        hud.update(snapshot(lacking.toBuilder().setUnavailableReason("力量不足").setBlock(BlockKind.BLOCK_EXERTION).build()));
         assertEquals(BlockKind.BLOCK_EXERTION, hud.slots(bindings, END_TICK).get(0).block());
         // 身体绑不上的照旧是 UNAVAILABLE；旧服务端只发文字时也按这一类画。能放的不带类别。
         hud.update(snapshot(entry().toBuilder().setUnavailableReason("经脉未通").build()));
@@ -137,7 +137,7 @@ public final class CombatHudTest {
         // 手里的东西不对和真元、力气不够一样画法：变灰、不标红框、带自己的类别。
         var hud = new CombatHud();
         var bindings = Collections.nCopies(CombatIds.SLOT_COUNT, ID);
-        hud.update(snapshot(entry().toBuilder().setUnavailableReason("手里的东西不对")
+        hud.update(snapshot(entry().toBuilder().setUnavailableReason("手持物品不符")
                 .setBlock(BlockKind.BLOCK_ITEM).build()));
         var slot = hud.slots(bindings, END_TICK).get(0);
         assertEquals(CombatHud.State.SHORT, slot.state());

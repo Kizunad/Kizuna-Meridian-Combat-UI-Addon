@@ -212,9 +212,9 @@ final class CombatKnownProjection {
 
     private static String shortageText(BlockKind shortage) {
         return switch (shortage) {
-            case BLOCK_QI -> "真元不济";
-            case BLOCK_EXERTION -> "气力不继";
-            case BLOCK_ITEM -> "手里的东西不对";
+            case BLOCK_QI -> "真元不足";
+            case BLOCK_EXERTION -> "力量不足";
+            case BLOCK_ITEM -> "手持物品不符";
             default -> "";
         };
     }
@@ -241,7 +241,7 @@ final class CombatKnownProjection {
             case REALM_TOO_LOW -> "境界不足";
             case MERIDIAN_NOT_OPENED -> "经脉未通";
             case INSUFFICIENT_CAPABILITY -> "力量不足";
-            default -> "身体未准备好";
+            default -> "身体状态不满足要求";
         };
     }
 }

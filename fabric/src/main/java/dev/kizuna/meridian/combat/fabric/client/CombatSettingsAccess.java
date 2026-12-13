@@ -72,7 +72,7 @@ public final class CombatSettingsAccess {
         var game = Minecraft.getInstance();
         validateClientAccess();
         if (CombatViewController.forShoulder(game.player) == null) {
-            return "须先 R 进入架势、V 切到越肩模式";
+            return "先按 R 进入战斗架势，按 V 切越肩视角后生效";
         }
         return "";
     }
@@ -135,7 +135,7 @@ public final class CombatSettingsAccess {
         public Result save() {
             // 保存失败继续保留覆盖与草稿，只有成功才结束预览。
             if (!active()) {
-                return new Result(Status.FAILED, "预览会话已失效，未保存");
+                return new Result(Status.FAILED, "预览已结束，相机设置未保存");
             }
             var owner = client();
             Result result = owner.saveSettings(editor.draft(), owner.settings().stance());

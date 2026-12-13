@@ -130,6 +130,6 @@ public final class CombatProfilesTest {
         assertEquals("", invalidSelection.techniqueId());
         assertEquals("第 1 槽的功法未学会", invalidSelection.reason());
         assertEquals(TECHNIQUE, profiles.slots().get(0));
-        assertTrue(slots.lines().get(0).contains("失效"));
+        assertTrue(slots.lines().get(0).contains("未学会"));
     }
 }

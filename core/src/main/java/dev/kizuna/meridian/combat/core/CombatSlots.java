@@ -55,13 +55,13 @@ public final class CombatSlots {
         // 名称只用于展示，标识仍显示以便手动修改命令。
         String id = profiles.slots().get(CombatIds.slotIndex(number));
         if (id.isEmpty()) {
-            return "第 " + number + " 槽：空";
+            return "战斗槽 " + number + "：空";
         }
         String name = known.get(id);
         if (name == null) {
-            return "第 " + number + " 槽：" + id + "（失效：未学会）";
+            return "战斗槽 " + number + "：" + id + "（未学会）";
         }
-        return "第 " + number + " 槽：" + name + "（" + id + "）";
+        return "战斗槽 " + number + "：" + name;
     }
 
     public record Selection(String techniqueId, String reason) { }
