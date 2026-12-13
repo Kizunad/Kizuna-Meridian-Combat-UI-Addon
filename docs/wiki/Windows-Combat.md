@@ -94,7 +94,7 @@ Java 25 用实例内的 Temurin 25 JRE（`runtime\temurin-25\`，Adoptium 官方
 可直接测试：`/effect give @s meridian_basic_techniques:light_body 20 0`。
 用 `/meridian watch damage on` 观察：正常跃步落地不摔伤，跌落超过预定落点的部分仍受伤。
 卫道士也可用 `/effect give @e[type=minecraft:vindicator,limit=1,sort=nearest] meridian_basic_techniques:light_body 20 0`
-给予轻身；生存模式被其锁定后，它会跃到玩家身前一两格再出招。起跳暂借 PA `technique_dash`，专属动画待后续制作。
+给予轻身；生存模式被其锁定后，它会跃到玩家身前一两格再出招。起跳播 PA 专属跃步 `technique_leap`，落地停止。
 蓄力：2 启动力量曲线，先增强、回落，再进入虚脱，最终恢复；不是永久属性提升。
 调息：3 帮助恢复疲劳。费用不足可再次执行 `/meridian qi fill`，但补元不会消除疲劳。
 
