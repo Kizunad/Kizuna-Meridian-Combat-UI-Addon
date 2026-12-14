@@ -99,7 +99,8 @@ public final class CombatClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
                 QuickActionsDefault::apply);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> join(client));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnect());
+        // 断线回调从网络线程来，换到客户端主线程再清。
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> disconnect()));
         registerKnown();
         registerSlotCommands();
         registerScreens();
