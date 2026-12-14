@@ -14,12 +14,16 @@ public final class CombatHudLayout {
     public static final int STAGGER_Y = -15;
     /** 附属状态行写在僵直提示再往上的一行。 */
     public static final int ADDON_LINE_Y = -25;
-    /** 有附属状态行时，动作栏消息要再往上让出这么高。 */
-    public static final int ADDON_LINE_HEIGHT = STAGGER_Y - ADDON_LINE_Y;
     /** 原版动作栏消息的中线离屏幕底边的距离。 */
     public static final int VANILLA_MESSAGE_OFFSET = 68;
     /** 动作栏一行连底衬在中线之下占的高度：文字从中线上 4 像素起笔、行高 9，底衬再多 2 像素。 */
     private static final int MESSAGE_BELOW_CENTER = 7;
+    /** 原版换手持物品时物品名文字顶边离屏幕底边的距离（会挨打时）；在动作栏消息下面一行。 */
+    public static final int VANILLA_ITEM_NAME_OFFSET = 59;
+    /** 不会挨打（创造、旁观）时原版把物品名往下挪这么多。 */
+    public static final int CREATIVE_ITEM_NAME_DROP = 14;
+    /** 物品名一行连底衬在文字顶边之下占的高度：行高 9，底衬再多 2 像素。 */
+    private static final int ITEM_NAME_HEIGHT = 11;
     private static final int MESSAGE_GAP = 1;
     private static final int HALF = 2;
 
@@ -44,15 +48,25 @@ public final class CombatHudLayout {
         return hotbarKeys.get(index);
     }
 
-    public static int messageLift(int barTopOffset) {
-        // 架势中动作栏消息整行移到槽条和僵直提示之上，留一像素空隙；原版位置本就在上方时不动。
-        int centerOffset = barTopOffset - STAGGER_Y + MESSAGE_BELOW_CENTER + MESSAGE_GAP;
-        return Math.max(0, centerOffset - VANILLA_MESSAGE_OFFSET);
+    public static int occupiedTop(int barTopOffset, boolean staggerRowShown, boolean addonLineShown) {
+        // 槽条之上此刻真有东西画着的最高处（离屏幕底边的距离）：附属状态行、僵直提示和施放条那一行、槽框本身。
+        // 僵直提示那一行只在施放或僵直时才画，空着的时候不占，原版那两行字可以贴着槽条放、离准星远些。
+        if (addonLineShown) {
+            return barTopOffset - ADDON_LINE_Y;
+        }
+        if (staggerRowShown) {
+            return barTopOffset - STAGGER_Y;
+        }
+        return barTopOffset;
     }
 
-    public static int messageLiftWithAddonLine(int barTopOffset) {
-        // 槽条上方多了一行附属状态时，动作栏消息整行再让出一行，不压在状态文字上。
-        return messageLift(barTopOffset + ADDON_LINE_HEIGHT);
+    public static int textLift(int occupiedTopOffset, int itemNameOffset) {
+        // 架势中原版快捷栏上方那两行字（下面物品名、上面动作栏消息）按原版相对位置一起抬同样多：
+        // 抬到下面那行物品名连底衬整行在槽条之上有东西的最高处之上、留一像素；
+        // 只抬动作栏消息会让它落到物品名那一行上，两行叠画。原版位置本就在上方时不动。
+        int nameLift = occupiedTopOffset + MESSAGE_GAP + ITEM_NAME_HEIGHT - itemNameOffset;
+        int messageLift = occupiedTopOffset + MESSAGE_BELOW_CENTER + MESSAGE_GAP - VANILLA_MESSAGE_OFFSET;
+        return Math.max(0, Math.max(nameLift, messageLift));
     }
 
     public static int cooldownTop(double fraction) {

@@ -25,12 +25,11 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.LevelResource;
@@ -114,22 +113,28 @@ public final class CombatClient implements ClientModInitializer {
                         renderTarget(Minecraft.getInstance(), context);
                     }
                 });
-        HudElementRegistry.replaceElement(VanillaHudElements.OVERLAY_MESSAGE, this::liftedInStance);
+        // 动作栏消息和手持物品名两行在架势中的位置由 HudStanceTextMixin 直接定死，见 beginStanceText。
     }
 
-    private HudElement liftedInStance(HudElement vanilla) {
-        // 槽条正好占着原版动作栏消息那一行；架势中把消息整行抬到槽条上方，施放拒绝说明不被槽条盖住。
-        return (context, deltaTracker) -> {
-            if (input.state() != CombatInput.State.ACTIVE) {
-                vanilla.extractRenderState(context, deltaTracker);
-                return;
-            }
-            var matrices = context.pose();
-            matrices.pushMatrix();
-            matrices.translate(0, -CombatHudRenderer.messageLift(Minecraft.getInstance()));
-            vanilla.extractRenderState(context, deltaTracker);
-            matrices.popMatrix();
-        };
+    public static void beginStanceText(GuiGraphicsExtractor context) {
+        // 原版画动作栏消息或手持物品名之前调用，必须和 endStanceText 成对。
+        // 槽条正好占着这两行；架势中把两行整体放到槽条上方，落点按原版位置算死：
+        // 别的模组（如 Human-UI 体征行）已经把它们往上挪过的量在这里抵掉，不会抬两遍。
+        var matrices = context.pose();
+        matrices.pushMatrix();
+        if (instance == null || instance.input.state() != CombatInput.State.ACTIVE) {
+            return;
+        }
+        // 这里已在原版方法里面，外层所有 HudElementRegistry 包装（哪个模组、谁先谁后）压的位移都已乘进当前矩阵，
+        // m21 就是它们合起来的竖直位移（HUD 根矩阵不带位移，GUI 缩放在投影里，不在这里）。
+        // 先把它整个抵掉再按原版位置抬我们算的量：别的模组怎么挪、挪几层，架势中最终落点都只由这里决定，不会叠加。
+        float applied = matrices.m21();
+        matrices.translate(0,-CombatHudRenderer.textLift(Minecraft.getInstance()) - applied);
+    }
+
+    public static void endStanceText(GuiGraphicsExtractor context) {
+        // 与 beginStanceText 成对，原版这一行画完把位移撤掉。
+        context.pose().popMatrix();
     }
 
     private void load() {
@@ -555,7 +560,7 @@ public final class CombatClient implements ClientModInitializer {
         targetHeld = faceTargetKey.isDown();
     }
 
-    private void renderTarget(Minecraft client, net.minecraft.client.gui.GuiGraphicsExtractor context) {
+    private void renderTarget(Minecraft client, GuiGraphicsExtractor context) {
         // 目标反馈遵守十槽 HUD 的隐藏及开屏规则。
         if (client.gui.hud.isHidden() || client.gui.screen() != null) {
             return;

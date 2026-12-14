@@ -11,7 +11,8 @@
     "ClientPlayerMixin",
     "LivingEntityJumpMixin",
     "CameraMixin",
-    "MinecraftAttackInvoker"
+    "MinecraftAttackInvoker",
+    "HudStanceTextMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

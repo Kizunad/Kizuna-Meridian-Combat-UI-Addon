@@ -21,6 +21,7 @@ public final class CombatHudLayoutTest {
     private static final int CREATIVE_BAR_TOP = 61;
     private static final int LOW_BAR_TOP = 40;
     private static final int MESSAGE_BELOW_CENTER = 7;
+    private static final int ITEM_NAME_HEIGHT = 11;
 
     @Test
     public void integerScalesKeepVanillaCenterAndFixedOverhang() {
@@ -52,15 +53,40 @@ public final class CombatHudLayoutTest {
     }
 
     @Test
-    public void actionBarMessageClearsTheSlotBarAndStaggerLine() {
-        // 生存、创造两档槽条高度下，抬起后的动作栏一行（连底衬）整行在僵直提示之上；槽条低于原版消息时不抬。
-        for (int barTop : new int[] {SURVIVAL_BAR_TOP, CREATIVE_BAR_TOP}) {
-            int center = CombatHudLayout.VANILLA_MESSAGE_OFFSET + CombatHudLayout.messageLift(barTop);
-            int staggerTop = barTop - CombatHudLayout.STAGGER_Y;
-            assertTrue("动作栏压住了僵直提示：" + barTop, center - MESSAGE_BELOW_CENTER > staggerTop);
-            assertTrue("动作栏抬得过高：" + barTop, center - MESSAGE_BELOW_CENTER - staggerTop <= HALF);
+    public void occupiedTopSkipsEmptyStaggerRow() {
+        // 僵直提示那一行空着时不占；亮着时让出那一行；有附属状态行时再让出一行。
+        assertEquals(SURVIVAL_BAR_TOP, CombatHudLayout.occupiedTop(SURVIVAL_BAR_TOP, false, false));
+        assertEquals(SURVIVAL_BAR_TOP - CombatHudLayout.STAGGER_Y,
+                CombatHudLayout.occupiedTop(SURVIVAL_BAR_TOP, true, false));
+        assertEquals(SURVIVAL_BAR_TOP - CombatHudLayout.ADDON_LINE_Y,
+                CombatHudLayout.occupiedTop(SURVIVAL_BAR_TOP, false, true));
+        assertEquals(SURVIVAL_BAR_TOP - CombatHudLayout.ADDON_LINE_Y,
+                CombatHudLayout.occupiedTop(SURVIVAL_BAR_TOP, true, true));
+    }
+
+    @Test
+    public void itemNameAndActionBarSitJustAboveWhatIsDrawn() {
+        // 生存、创造两档，僵直行空着和亮着：两行抬同样多，物品名连底衬整行紧贴在有东西的最高处之上（留一两像素），
+        // 动作栏消息连底衬整行在物品名之上，两行不叠。
+        int[][] cases = {
+            {SURVIVAL_BAR_TOP, CombatHudLayout.VANILLA_ITEM_NAME_OFFSET},
+            {CREATIVE_BAR_TOP, CombatHudLayout.VANILLA_ITEM_NAME_OFFSET - CombatHudLayout.CREATIVE_ITEM_NAME_DROP},
+        };
+        for (int[] each : cases) {
+            for (boolean staggerRow : new boolean[] {false, true}) {
+                int occupied = CombatHudLayout.occupiedTop(each[0], staggerRow, false);
+                int lift = CombatHudLayout.textLift(occupied, each[1]);
+                int nameTop = each[1] + lift;
+                int nameBottom = nameTop - ITEM_NAME_HEIGHT;
+                int messageBottom = CombatHudLayout.VANILLA_MESSAGE_OFFSET + lift - MESSAGE_BELOW_CENTER;
+                String label = each[0] + (staggerRow ? " 僵直行亮" : " 僵直行空");
+                assertTrue("物品名压住了槽条上的东西：" + label, nameBottom > occupied);
+                assertTrue("物品名抬得过高：" + label, nameBottom - occupied <= HALF);
+                assertTrue("动作栏消息和物品名叠在一起：" + label, messageBottom >= nameTop);
+            }
         }
-        assertEquals(0, CombatHudLayout.messageLift(LOW_BAR_TOP));
+        assertEquals(0, CombatHudLayout.textLift(LOW_BAR_TOP - CombatHudLayout.ICON_SIZE,
+                CombatHudLayout.VANILLA_ITEM_NAME_OFFSET));
     }
 
     private static void assertCentered(int width) {

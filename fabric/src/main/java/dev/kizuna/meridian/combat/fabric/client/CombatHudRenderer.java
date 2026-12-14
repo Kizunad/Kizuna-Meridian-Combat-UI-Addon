@@ -200,12 +200,28 @@ final class CombatHudRenderer {
         return String.format(Locale.ROOT, "%.1f", (double) millis / MILLIS_PER_SECOND);
     }
 
-    static int messageLift(Minecraft client) {
-        // 槽条随生命值行数上移时，动作栏消息跟着抬到它上方；有附属状态行时再让出一行。
-        if (CombatHudAddons.statusTexts().isEmpty()) {
-            return CombatHudLayout.messageLift(bottomOffset(client));
+    static int textLift(Minecraft client) {
+        // 物品名和动作栏消息两行一起抬到槽条之上此刻有东西的最高处之上：
+        // 施放条或僵直提示亮着时让出那一行，有附属状态行时再让出一行，都空着就贴着槽条。
+        float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false /* runsNormally */);
+        CombatCast cast = CombatCasts.current(partialTick);
+        boolean staggerRow = cast.elapsedMillis() < cast.spanMillis() || staggered(client);
+        int occupied = CombatHudLayout.occupiedTop(bottomOffset(client), staggerRow,
+                !CombatHudAddons.statusTexts().isEmpty());
+        int nameOffset = CombatHudLayout.VANILLA_ITEM_NAME_OFFSET;
+        if (!client.gameMode.canHurtPlayer()) {
+            nameOffset -= CombatHudLayout.CREATIVE_ITEM_NAME_DROP;
         }
-        return CombatHudLayout.messageLiftWithAddonLine(bottomOffset(client));
+        return CombatHudLayout.textLift(occupied, nameOffset);
+    }
+
+    private static boolean staggered(Minecraft client) {
+        // 与 drawStaggers 同一判断：自己或准星目标还在僵直，那一行就有字。
+        if (TechniqueStaggerClient.remainingMillis(client.player) > 0) {
+            return true;
+        }
+        return client.crosshairPickEntity != null
+                && TechniqueStaggerClient.remainingMillis(client.crosshairPickEntity) > 0;
     }
 
     private static int bottomOffset(Minecraft client) {

@@ -59,8 +59,10 @@ public final class CombatHudClientTest implements ClientModInitializer {
      */
     private static final CombatCast CASTING = new CombatCast(2200, 800, 1400, 3000, 2600, List.of(900L, 1300L),
             List.of(new CombatCast.Window("hud:follow", 2000, 3400)), "hud:buffered");
-    /** 可控快照的截图之外，真元真的耗尽时再拍一张。 */
-    private static final int TOTAL_CAPTURES = CASES.size() * (FINAL_SCALE - INITIAL_SCALE + 1) + 1;
+    /** 物品名和动作栏提示两行：两种窗口 × （生存架势外、生存架势中、创造架势中、生存架势中僵直着）各一张。 */
+    private static final int TEXT_CAPTURES = 8;
+    /** 切一次 GUI 缩放最多等 10 秒（200 tick），切不过去视为失败。 */
+    private static final int SCALE_TIMEOUT_TICKS = 200;
     private static final String DRAINED_SCREEN = "gui-real-short-qi.png";
     /** 开脉、升真炁、全身内腔覆盖成密度 1 的真元：叩门这一式付得起。 */
     private static final List<String> READY_COMMANDS = List.of(
@@ -77,6 +79,9 @@ public final class CombatHudClientTest implements ClientModInitializer {
     private int ticks;
     private int frames;
     private int scale = INITIAL_SCALE;
+    /** 截图要拍到的最大缩放：FINAL_SCALE 和当前窗口允许的最大值取小，进截图段时才定。0 表示还没定。 */
+    private int lastScale;
+    private int scaleRequestTick = -1;
     private int caseIndex;
     private int captures;
     private boolean shotPending;
@@ -93,6 +98,8 @@ public final class CombatHudClientTest implements ClientModInitializer {
     private CombatGuardClientTest guardTest;
     private boolean guardPassed;
     private CombatPracticeClientTest practiceTest;
+    private CombatTextOverlapCheck textCheck;
+    private boolean textChecked;
 
     @Override
     public void onInitializeClient() {
@@ -139,15 +146,39 @@ public final class CombatHudClientTest implements ClientModInitializer {
                 guardPassed = guardTest.tick(ticks);
                 return;
             }
-            if (scale > FINAL_SCALE) {
+            if (!textChecked) {
+                // 快捷栏上方物品名和动作栏提示两行不叠：两种窗口、生存架势内外、创造架势中和僵直着各量一次。
+                if (textCheck == null) {
+                    textCheck = new CombatTextOverlapCheck(client, field(owner, "input", CombatInput.class), SCREENS,
+                            file -> Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(),
+                                    image -> save(image, file)));
+                }
+                textChecked = textCheck.tick(context, ticks);
+                return;
+            }
+            if (lastScale == 0) {
+                // 小窗口（如 854×480）最大只能到 2 倍，硬要切 3 倍永远切不过去；按窗口实际允许的最大值收顶。
+                int allowed = client.getWindow().calculateScale(0, client.isEnforceUnicode());
+                lastScale = Math.min(FINAL_SCALE, allowed);
+                scale = Math.min(INITIAL_SCALE, lastScale);
+            }
+            if (scale > lastScale) {
                 // 全部画完后只等截图异步写盘。
                 return;
             }
-            if (client.options.guiScale().get() != scale) {
+            if (client.options.guiScale().get() != scale || client.getWindow().getGuiScale() != scale) {
+                if (scaleRequestTick < 0) {
+                    scaleRequestTick = ticks;
+                } else if (ticks - scaleRequestTick > SCALE_TIMEOUT_TICKS) {
+                    throw new IllegalStateException("GUI 缩放切不到 " + scale + "：现在是 "
+                            + client.getWindow().getGuiScale() + "，窗口 " + client.getWindow().getWidth() + "×"
+                            + client.getWindow().getHeight());
+                }
                 client.options.guiScale().set(scale);
                 client.resizeGui();
                 return;
             }
+            scaleRequestTick = -1;
             drawCase(context, client);
         } catch (Exception failure) {
             finish(failure.toString());
@@ -357,12 +388,20 @@ public final class CombatHudClientTest implements ClientModInitializer {
                 return;
             }
             image.writeToFile(file);
-            if (++captures == TOTAL_CAPTURES) {
+            if (++captures == totalCaptures()) {
                 finish(null);
             }
         } catch (IOException failure) {
             finish(failure.toString());
         }
+    }
+
+    private int totalCaptures() {
+        // 可控快照每个缩放拍一轮，另加真元真的耗尽时那一张；缩放顶还没定时不可能拍完。
+        if (lastScale == 0) {
+            return Integer.MAX_VALUE;
+        }
+        return CASES.size() * (lastScale - Math.min(INITIAL_SCALE, lastScale) + 1) + 1 + TEXT_CAPTURES;
     }
 
     private static KnownTechniques snapshot() {
@@ -430,6 +469,7 @@ public final class CombatHudClientTest implements ClientModInitializer {
         try {
             Files.writeString(REPORT, "success=" + (failure == null) + "\ncommands=" + (step == CommandStep.DONE)
                     + "\nguard=" + guardPassed
+                    + "\ntext=" + (textCheck == null ? "" : String.join(" / ", textCheck.results()))
                     + "\ncaptures=" + captures
                     + "\nerror=" + failure + "\n");
         } catch (Exception reportFailure) {
