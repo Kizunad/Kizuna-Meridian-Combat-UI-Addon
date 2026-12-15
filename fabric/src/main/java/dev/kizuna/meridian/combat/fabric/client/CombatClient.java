@@ -108,7 +108,7 @@ public final class CombatClient implements ClientModInitializer {
         // 挂在原版 HUD 最后，与旧 HudRenderCallback 一样叠在所有原版 HUD 元素之上。
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("meridian_combat", "hud"),
                 (context, deltaTracker) -> {
-                    if (input.state() == CombatInput.State.ACTIVE) {
+                    if (stanceHudShown()) {
                         renderer.render(context, CombatCasts.current(deltaTracker.getGameTimeDeltaPartialTick(
                                 false /* runsNormally */)));
                         renderTarget(Minecraft.getInstance(), context);
@@ -117,13 +117,18 @@ public final class CombatClient implements ClientModInitializer {
         // 动作栏消息和手持物品名两行在架势中的位置由 HudStanceTextMixin 直接定死，见 beginStanceText。
     }
 
+    static boolean stanceHudShown() {
+        // 槽条画不画、原版那两行字抬不抬，看同一个条件。
+        return instance != null && instance.input.state() == CombatInput.State.ACTIVE;
+    }
+
     public static void beginStanceText(GuiGraphicsExtractor context) {
         // 原版画动作栏消息或手持物品名之前调用，必须和 endStanceText 成对。
         // 槽条正好占着这两行；架势中把两行整体放到槽条上方，落点按原版位置算死：
         // 别的模组（如 Human-UI 体征行）已经把它们往上挪过的量在这里抵掉，不会抬两遍。
         var matrices = context.pose();
         matrices.pushMatrix();
-        if (instance == null || instance.input.state() != CombatInput.State.ACTIVE) {
+        if (!stanceHudShown()) {
             return;
         }
         // 这里已在原版方法里面，外层所有 HudElementRegistry 包装（哪个模组、谁先谁后）压的位移都已乘进当前矩阵，

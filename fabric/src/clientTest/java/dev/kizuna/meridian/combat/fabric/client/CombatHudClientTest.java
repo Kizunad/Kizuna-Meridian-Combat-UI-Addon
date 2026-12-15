@@ -110,6 +110,9 @@ public final class CombatHudClientTest implements ClientModInitializer {
                 replies.add(message);
             }
         });
+        // 排在战斗 HUD 元素后面：先画槽条、再量，同一帧里量得到画出来的字。
+        // attachElementAfter 只认原版元素的层，找不到 addLast 加的战斗层；改用 addLast，
+        // 本模组 fabric.mod.json 依赖 meridian_combat，入口顺序跟着依赖走，先注册的战斗层在前。
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("meridian_combat_client_test", "capture"),
                 (context, deltaTracker) -> render(context));
     }
@@ -148,12 +151,7 @@ public final class CombatHudClientTest implements ClientModInitializer {
             }
             if (!textChecked) {
                 // 快捷栏上方物品名和动作栏提示两行不叠：两种窗口、生存架势内外、创造架势中和僵直着各量一次。
-                if (textCheck == null) {
-                    textCheck = new CombatTextOverlapCheck(client, field(owner, "input", CombatInput.class), SCREENS,
-                            file -> Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(),
-                                    image -> save(image, file)));
-                }
-                textChecked = textCheck.tick(context, ticks);
+                textChecked = textCheck(client).tick(context, ticks);
                 return;
             }
             if (lastScale == 0) {
@@ -183,6 +181,16 @@ public final class CombatHudClientTest implements ClientModInitializer {
         } catch (Exception failure) {
             finish(failure.toString());
         }
+    }
+
+    private CombatTextOverlapCheck textCheck(Minecraft client) throws Exception {
+        // 两行字的量法只有一份，吐纳图和专门那一组共用。
+        if (textCheck == null) {
+            textCheck = new CombatTextOverlapCheck(client, field(owner, "input", CombatInput.class), SCREENS,
+                    file -> Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(),
+                            image -> save(image, file)));
+        }
+        return textCheck;
     }
 
     private void initialize(Minecraft client) throws Exception {
@@ -217,7 +225,9 @@ public final class CombatHudClientTest implements ClientModInitializer {
         // 每步等上一条指令的效果落地再发下一条：先清空再设置，证明配置文件是本次写入的；
         // 最后经同一聊天指令入口发 body status，若客户端注册了 meridian 根，回复会是未知指令错误。
         if (ticks - stepStartTick > COMMAND_TIMEOUT_TICKS) {
-            throw new IllegalStateException("指令步骤超时：" + step);
+            throw new IllegalStateException("指令步骤超时：" + step + (step == CommandStep.DRAINED_SHOT
+                    ? "；架势=" + CombatClient.stanceHudShown() + "，已等 " + frames + " 帧，" + textCheck(client).barDiagnosis()
+                    : ""));
         }
         switch (step) {
             case LEARN -> {
@@ -274,17 +284,24 @@ public final class CombatHudClientTest implements ClientModInitializer {
                 }
             }
             case DRAINED_SHOT -> {
-                // 正式渲染器照真实状态画几帧，再把上一帧拍下来。
-                if (frames++ < SETTLE_FRAMES) {
-                    // 开脉升境界的聊天回显和进度提示会盖住战斗槽，拍之前清掉。
-                    client.gui.hud.getChat().clearMessages(false /* clearHistory */);
-                    client.gui.toastManager().clear();
-                    renderer.render(context);
+                // 进架势，让正式 HUD 照真实状态画槽条、两行字按正式规则抬到上面，拍下的和玩家看到的一样；拍完退出架势。
+                CombatInput input = field(owner, "input", CombatInput.class);
+                if (input.state() != CombatInput.State.ACTIVE) {
+                    toggleStance(input);
+                    frames = 0;
+                    return;
+                }
+                // 开脉升境界的聊天回显和进度提示会盖住战斗槽，拍之前清掉。
+                client.gui.hud.getChat().clearMessages(false /* clearHistory */);
+                client.gui.toastManager().clear();
+                textCheck(client).showBoth();
+                if (frames++ < SETTLE_FRAMES || !textCheck(client).checkStanceFrame(context)) {
                     return;
                 }
                 frames = 0;
                 Path file = SCREENS.resolve(DRAINED_SCREEN);
                 Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> save(image, file));
+                toggleStance(input);
                 serverCommands(client, List.of(REFILL_COMMAND), CommandStep.REFILLED);
             }
             case REFILLED -> {
@@ -294,6 +311,10 @@ public final class CombatHudClientTest implements ClientModInitializer {
                 }
             }
         }
+    }
+
+    private static void toggleStance(CombatInput input) {
+        input.toggle(CombatInput.Availability.READY, CombatInput.Screen.CLOSED, CombatInput.Support.SUPPORTED);
     }
 
     private CombatHud.Slot firstSlot(Minecraft client) {
@@ -322,7 +343,7 @@ public final class CombatHudClientTest implements ClientModInitializer {
         return new CombatConfigFile(CONFIG).load().snapshot().get(profiles.current()).slots().get(0);
     }
 
-    private void drawCase(GuiGraphicsExtractor context, Minecraft client) {
+    private void drawCase(GuiGraphicsExtractor context, Minecraft client) throws Exception {
         // 前两例等待稳定画面；后三例逐例保存，验证实际两个反馈帧与恢复帧。
         // 26.2 每帧先提取 GUI 再统一绘制，本回调时主画面还是上一帧，所以画完一例后在下一帧回调里截图，
         // 截图那一帧不画也不推进反馈帧，按下、松开、恢复仍是连续三个绘制帧。
@@ -332,6 +353,9 @@ public final class CombatHudClientTest implements ClientModInitializer {
         }
         client.gui.hud.getChat().clearMessages(false /* clearHistory */);
         client.gui.toastManager().clear();
+        // 这几张在架势外照可控快照画槽条（进架势正式 HUD 会再画一遍叠上去）。架势外原版那两行字不抬，
+        // 会压在这条夹具画的槽条上，正式客户端里没有这种画面，先清掉。
+        textCheck(client).hideBoth();
         String name = CASES.get(caseIndex);
         var now = Instant.now();
         for (int number = 1; number <= CombatIds.SLOT_COUNT; number++) {

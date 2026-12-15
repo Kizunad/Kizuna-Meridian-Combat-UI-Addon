@@ -1,6 +1,7 @@
 package dev.kizuna.meridian.combat.fabric.client;
 
 import dev.kizuna.meridian.combat.core.CombatHudLayout;
+import dev.kizuna.meridian.combat.core.CombatIds;
 import dev.kizuna.meridian.combat.core.CombatInput;
 import dev.kizuna.meridian.technique.fabric.client.TechniqueStaggerClient;
 import net.minecraft.client.Minecraft;
@@ -15,10 +16,14 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -47,6 +52,8 @@ final class CombatTextOverlapCheck {
     private static final int CROSSHAIR_HALF = 8;
     /** 架势中物品名底边离槽条顶最多这么多 GUI 像素。 */
     private static final int MAX_BAR_GAP = 4;
+    /** 架势中连续这么多帧看不到槽条就算失败。 */
+    private static final int BAR_TIMEOUT_FRAMES = 200;
 
     private final Minecraft client;
     private final CombatInput stance;
@@ -61,6 +68,13 @@ final class CombatTextOverlapCheck {
     private boolean measured;
     private boolean restoring;
     private boolean modeRequested;
+    /** 本组架势已经对上过；之后又得自己切，就是测试中途被别处退掉了架势。 */
+    private boolean stanceReached;
+    private int barMissing;
+    /** 量出了问题：下一帧先把出问题的画面拍下来，写完盘再报。 */
+    private RuntimeException failed;
+    private Path failedShot;
+    private int failedWait;
 
     CombatTextOverlapCheck(Minecraft client, CombatInput stance, Path screens, Consumer<Path> shoot) {
         // 记下进来时的窗口尺寸，量完还原，后面的截图仍按原来的窗口拍。
@@ -79,6 +93,9 @@ final class CombatTextOverlapCheck {
 
     boolean tick(GuiGraphicsExtractor context, int ticks) throws ReflectiveOperationException {
         // 一组一组来：换窗口、切架势、两行字都亮着等几帧、量、下一帧拍；全部量完还原窗口和架势。
+        if (failed != null) {
+            return reportFailure();
+        }
         if (restoring) {
             staggered(false);
             return resized(originalWidth, originalHeight, ticks) && stanceIs(false) && creativeIs(false);
@@ -90,6 +107,7 @@ final class CombatTextOverlapCheck {
         staggered(stagger);
         if (!resized(size[0], size[1], ticks) || !creativeIs(creative) || !stanceIs(inStance)) {
             frames = 0;
+            measured = false;
             return false;
         }
         client.gui.hud.getChat().clearMessages(false /* clearHistory */);
@@ -101,6 +119,7 @@ final class CombatTextOverlapCheck {
             shoot.accept(screens.resolve(name));
             measured = false;
             frames = 0;
+            stanceReached = false;
             if (++caseIndex == SIZES.length * MODES.length) {
                 restoring = true;
             }
@@ -109,9 +128,124 @@ final class CombatTextOverlapCheck {
         if (++frames < SETTLE_FRAMES) {
             return false;
         }
-        measure(context, size, creative, inStance, stagger);
+        // 架势中只量槽条确实画出来的帧：按公式算出的槽条位置不代表这一帧画了它。
+        if (inStance && !barDrawn(context)) {
+            if (++barMissing > BAR_TIMEOUT_FRAMES) {
+                fail(new IllegalStateException("架势中一直没画出槽条 " + diagnosis()), size, creative);
+            }
+            return false;
+        }
+        barMissing = 0;
+        try {
+            measure(context, size, creative, inStance, stagger);
+        } catch (IllegalStateException problem) {
+            fail(problem, size, creative);
+            return false;
+        }
         measured = true;
         return false;
+    }
+
+    private void fail(RuntimeException problem, int[] size, boolean creative) {
+        failed = problem;
+        failedShot = screens.resolve("text-failed-" + size[0] + "x" + size[1]
+                + (creative ? "-creative" : "") + ".png");
+    }
+
+    /** 别处拍架势中的图时照同一套量当前这一帧；返回真表示量过了、可以接着走。槽条还没画出来就再等。 */
+    boolean checkStanceFrame(GuiGraphicsExtractor context) throws ReflectiveOperationException {
+        if (failed != null) {
+            return reportFailure();
+        }
+        if (!barDrawn(context)) {
+            return false;
+        }
+        var window = client.getWindow();
+        int[] size = {window.getWidth(), window.getHeight()};
+        try {
+            measure(context, size, false /* creative */, true /* inStance */, false /* stagger */);
+        } catch (IllegalStateException problem) {
+            fail(problem, size, false /* creative */);
+            return false;
+        }
+        return true;
+    }
+
+    void hideBoth() throws ReflectiveOperationException {
+        // 两行都撤掉：动作栏提示换成空的，物品名的计时清零。
+        Hud hud = client.gui.hud;
+        hud.setOverlayMessage(Component.empty(), false /* animate */);
+        hudField("toolHighlightTimer").setInt(hud, 0);
+    }
+
+    private boolean reportFailure() {
+        // 这一帧的主画面还是量的那一帧；拍下来等写完盘（最多 200 帧）再抛。
+        if (failedWait == 0) {
+            try {
+                Files.deleteIfExists(failedShot);
+            } catch (IOException stale) {
+                throw new UncheckedIOException(stale);
+            }
+            shoot.accept(failedShot);
+        }
+        if (++failedWait < BAR_TIMEOUT_FRAMES && !Files.exists(failedShot)) {
+            return false;
+        }
+        throw failed;
+    }
+
+    private String barDiagnosis = "还没量过槽条";
+
+    private boolean barDrawn(GuiGraphicsExtractor context) throws ReflectiveOperationException {
+        // 槽条每一格都写键位字：这一帧槽条框里有第一格和第十格的键位字，才算画了。
+        List<String> keys = Arrays.stream(client.options.keyHotbarSlots)
+                .map(key -> key.getTranslatedKeyMessage().getString()).toList();
+        String tenth = Arrays.stream(client.options.keyMappings)
+                .filter(key -> key.getName().equals("key.meridian_combat.slot_ten")).findFirst().orElseThrow()
+                .getTranslatedKeyMessage().getString();
+        String first = CombatHudLayout.keyLabel(1, keys, tenth);
+        String last = CombatHudLayout.keyLabel(CombatIds.SLOT_COUNT, keys, tenth);
+        // 键位字画在槽框下面一行（LABEL_Y 在槽高之外），框要把那一行也圈进来。
+        ScreenRectangle slots = bar(client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight(), 0);
+        ScreenRectangle area = new ScreenRectangle(slots.left(), slots.top(), slots.width(),
+                CombatHudLayout.LABEL_Y + client.font.lineHeight);
+        List<String> inside = new ArrayList<>();
+        for (var drawn : drawnText(context)) {
+            if (drawn.bounds().intersects(area)) {
+                inside.add(drawn.line());
+            }
+        }
+        barDiagnosis = "找 [" + first + "] 和 [" + last + "]，槽条框 " + area + " 里有 " + inside
+                + "，这一帧共画了 " + drawnText(context).size() + " 段字";
+        return inside.contains(first) && inside.contains(last);
+    }
+
+    String barDiagnosis() {
+        return barDiagnosis;
+    }
+
+    private record Drawn(String line, ScreenRectangle bounds) { }
+
+    private static List<Drawn> drawnText(GuiGraphicsExtractor context) throws ReflectiveOperationException {
+        // 这一帧到目前为止交给渲染状态的全部文字。
+        Field stateField = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
+        stateField.setAccessible(true /* accessible */);
+        GuiRenderState state = (GuiRenderState) stateField.get(context);
+        Field textField = GuiTextRenderState.class.getDeclaredField("text");
+        textField.setAccessible(true /* accessible */);
+        List<Drawn> all = new ArrayList<>();
+        List<ReflectiveOperationException> failures = new ArrayList<>();
+        state.forEachText(text -> {
+            try {
+                all.add(new Drawn(plain((FormattedCharSequence) textField.get(text)), text.bounds()));
+            } catch (ReflectiveOperationException failure) {
+                failures.add(failure);
+            }
+        });
+        if (!failures.isEmpty()) {
+            throw failures.get(0);
+        }
+        return all;
     }
 
     private String diagnosis() {
@@ -186,15 +320,23 @@ final class CombatTextOverlapCheck {
     }
 
     private boolean stanceIs(boolean active) {
-        // 和玩家按架势键一样切换正式输入状态。
+        // 和玩家按架势键一样切换正式输入状态。刚切的这一帧原版是按切之前的状态画的字，不算数，下一帧再说。
         boolean now = stance.state() == CombatInput.State.ACTIVE;
-        if (now != active) {
-            stance.toggle(CombatInput.Availability.READY, CombatInput.Screen.CLOSED, CombatInput.Support.SUPPORTED);
+        if (now == active) {
+            stanceReached = true;
+            return true;
         }
-        return stance.state() == CombatInput.State.ACTIVE == active;
+        if (stanceReached) {
+            // 谁退的架势还没查明，记下当时的样子。
+            results.add("架势中途变了（要" + (active ? "架势中" : "架势外") + "）：生命 " + client.player.getHealth()
+                    + " 旁观 " + client.player.isSpectator() + " 界面 " + client.gui.screen());
+            stanceReached = false;
+        }
+        stance.toggle(CombatInput.Availability.READY, CombatInput.Screen.CLOSED, CombatInput.Support.SUPPORTED);
+        return false;
     }
 
-    private void showBoth() throws ReflectiveOperationException {
+    void showBoth() throws ReflectiveOperationException {
         // 动作栏提示走原版入口；物品名照原版「刚换到这件东西」的样子亮着（手里拿的是斧子）。
         Hud hud = client.gui.hud;
         hud.setOverlayMessage(Component.literal(MESSAGE), false /* animate */);
@@ -207,28 +349,14 @@ final class CombatTextOverlapCheck {
         // 本回调排在原版 HUD 之后，这一帧原版画的物品名和动作栏提示已经交给渲染状态，取它们实际的包围盒。
         ItemStack held = client.player.getMainHandItem();
         String itemName = held.getHoverName().getString();
-        Field stateField = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
-        stateField.setAccessible(true /* accessible */);
-        GuiRenderState state = (GuiRenderState) stateField.get(context);
-        Field textField = GuiTextRenderState.class.getDeclaredField("text");
-        textField.setAccessible(true /* accessible */);
         List<ScreenRectangle> names = new ArrayList<>();
         List<ScreenRectangle> messages = new ArrayList<>();
-        List<ReflectiveOperationException> failures = new ArrayList<>();
-        state.forEachText(text -> {
-            try {
-                String line = plain((FormattedCharSequence) textField.get(text));
-                if (line.equals(itemName)) {
-                    names.add(text.bounds());
-                } else if (line.equals(MESSAGE)) {
-                    messages.add(text.bounds());
-                }
-            } catch (ReflectiveOperationException failure) {
-                failures.add(failure);
+        for (var drawn : drawnText(context)) {
+            if (drawn.line().equals(itemName)) {
+                names.add(drawn.bounds());
+            } else if (drawn.line().equals(MESSAGE)) {
+                messages.add(drawn.bounds());
             }
-        });
-        if (!failures.isEmpty()) {
-            throw failures.get(0);
         }
         String label = size[0] + "×" + size[1] + (creative ? " 创造" : " 生存") + (inStance ? "架势中" : "架势外")
                 + (stagger ? "僵直着" : "");
