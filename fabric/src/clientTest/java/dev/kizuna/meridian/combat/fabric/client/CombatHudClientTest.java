@@ -15,6 +15,7 @@ import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
 import dev.kizuna.meridian.technique.fabric.TechniqueFabric;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -111,10 +112,12 @@ public final class CombatHudClientTest implements ClientModInitializer {
             }
         });
         // 排在战斗 HUD 元素后面：先画槽条、再量，同一帧里量得到画出来的字。
-        // attachElementAfter 只认原版元素的层，找不到 addLast 加的战斗层；改用 addLast，
-        // 本模组 fabric.mod.json 依赖 meridian_combat，入口顺序跟着依赖走，先注册的战斗层在前。
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("meridian_combat_client_test", "capture"),
-                (context, deltaTracker) -> render(context));
+        // attachElementAfter 只认原版元素的层，找不到 addLast 加的战斗层，只能靠注册先后。
+        // 开发环境里加载器会打乱模组顺序，依赖管不了入口谁先跑：等所有入口跑完再注册，才一定排在战斗层后面。
+        System.out.println("COMBAT_HUD_ENTRY_ORDER combatFirst=" + (CombatClient.instance() != null));
+        ClientLifecycleEvents.CLIENT_STARTED.register(client ->
+                HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("meridian_combat_client_test", "capture"),
+                        (context, deltaTracker) -> render(context)));
     }
 
     private void render(GuiGraphicsExtractor context) {
