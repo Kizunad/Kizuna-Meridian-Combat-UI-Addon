@@ -378,6 +378,11 @@ public final class CombatClient implements ClientModInitializer {
             CombatLeftClick.dispatch(new CombatLeftClick.Input(scope, 0, CombatLeftClick.Held.UP));
             return;
         }
+        if (CombatLeftClick.yielding()) {
+            // 仍在架势内，所以不发 INACTIVE；点击留给原版攻击键的后续处理。
+            CombatLeftClick.dispatch(new CombatLeftClick.Input(scope, 0, CombatLeftClick.Held.UP));
+            return;
+        }
         var attack = client.options.keyAttack;
         int clicks = 0;
         while (attack.consumeClick()) {

@@ -186,6 +186,7 @@ Combat 不依赖 Meridian UI、Inventory UI 或 owo。目标 UUID、实体引用
   `listen(consumer)` 订阅票据结果，返回的 `AutoCloseable` 用完释放。
 - `fabric.client.CombatLeftClick`：架势内左键的占用权。`claim(owner)` 后到者得，前一个收到 `revoked()`；占着时每 tick 收到 `Input(scope, clicks, held)`，
   原版攻击键的点击由本仓吃掉、不再走原版；`vanillaAttack()` 替占用者做一次原版左键。没有占用者时左键是原版。
+  `yieldWhile(condition)` 登记暂时让位的条件（例如手里拿着暗器）：成立时左键留给原版按键，占用者读到没点没按，占用权不变。
 - `fabric.client.CombatSlotKeys`：数字键。`observe(observer)` 每次按下都先通知；`intercept(interceptor)` 返回 `TAKEN` 就不再按十槽施放。
 - `fabric.client.CombatHudAddons`：`statusLine(supplier)` 在图标栏上方加一行状态文字（几家同时有就用「·」连起来）；`slotOverlay(overlay)` 给某个槽画自己的内容。
 - `fabric.client.CombatProfileAccess`：`current()` 当前世界分档键（和十槽同一套 `server:`/`world:`）；`subscribe(runnable)` 进出世界时通知。

@@ -1,6 +1,9 @@
 package dev.kizuna.meridian.combat.fabric.client;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * 架势内左键的占用登记：附属（连招开关、自动攻击）占用左键后，架势内、没开界面时左键不再走原版攻击和挖方块，
@@ -32,6 +35,7 @@ public final class CombatLeftClick {
         void close();
     }
 
+    private static final List<BooleanSupplier> YIELDS = new ArrayList<>();
     private static Owner owner;
 
     private CombatLeftClick() {
@@ -67,6 +71,19 @@ public final class CombatLeftClick {
         return owner != null;
     }
 
+    /**
+     * 登记一个暂时让位的条件，初始化时登记一次、不撤销。条件成立的 tick 里左键留在原版按键上不取走，占用者只读到没点也没按，
+     * 占用权不变、不会收到 {@link Owner#revoked()}；条件不成立后照旧。给手里拿着自己要用左键的东西时用。
+     */
+    public static void yieldWhile(BooleanSupplier condition) {
+        YIELDS.add(Objects.requireNonNull(condition));
+    }
+
+    static boolean yielding() {
+        // 任何一个条件成立就让。
+        return YIELDS.stream().anyMatch(BooleanSupplier::getAsBoolean);
+    }
+
     public static void vanillaAttack() {
         // 占用者决定不出功法时，照原版左键攻击一次：准星上有实体就打，没有就对空挥手。
         CombatClient.vanillaAttack();
@@ -81,7 +98,8 @@ public final class CombatLeftClick {
     }
 
     static void resetForTest() {
-        // 客户端测试之间清掉残留占用。
+        // 测试之间清掉残留占用和让位条件。
         owner = null;
+        YIELDS.clear();
     }
 }
