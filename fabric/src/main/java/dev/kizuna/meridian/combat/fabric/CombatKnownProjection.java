@@ -51,6 +51,7 @@ final class CombatKnownProjection {
         long now = body.settledAt().elapsedMillis();
         var volumes = volumes(registry);
         var practice = TechniqueBreathingPractice.active(body);
+        var order = learnedOrder(progress.getKnownList().stream().map(known -> known.getTechnique().getId()).toList());
         for (var definition : knownDefinitions(registry, body)) {
             String id = definition.getId();
             long end = Math.max(progress.getCooldownsOrDefault(id, 0), progress.getCurveEndsOrDefault(id, 0));
@@ -77,12 +78,22 @@ final class CombatKnownProjection {
             } else {
                 entry.setBlock(BlockKind.BLOCK_BODY);
             }
+            entry.setLearnedOrder(order.getOrDefault(id, 0));
             addDetails(entry, registry, definition, body, outcome);
             TechniquePractice.standing(progress, definition)
                     .ifPresent(standing -> entry.setPractice(practice(standing)));
             result.addTechniques(entry.build());
         }
         return result.build();
+    }
+
+    /** 学会记录按学会的先后存着；同一式学过几个版本的取最晚那次。功法配置页按它把刚学会的排在前面。 */
+    static Map<String, Integer> learnedOrder(List<String> learned) {
+        var order = new HashMap<String, Integer>();
+        for (int index = 0; index < learned.size(); index++) {
+            order.put(learned.get(index), index + 1);
+        }
+        return order;
     }
 
     private static PracticeStanding practice(TechniquePractice.Standing standing) {

@@ -45,6 +45,8 @@ message KnownTechnique {
   string active_practice_id = 16; // 本式正在维持时同步实际施放身份
   // 逐式练招读数：开放练级、有学会记录的式才有；随经验入账变。旧服务端省略时客户端不显示等级。
   PracticeStanding practice = 17;
+  // 学会的先后，从 1 起，越大越晚学会；天生会的（没有学会记录）和旧服务端没发时是 0。
+  int32 learned_order = 18;
 }
 message PracticeStanding {
   int32 level = 1; // 1–5

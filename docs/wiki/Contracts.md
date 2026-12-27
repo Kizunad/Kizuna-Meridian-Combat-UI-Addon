@@ -40,6 +40,7 @@ message KnownTechnique {
   int64 cooldown_end_tick = 11;
   BlockKind block = 13; // 现在放不出的原因：BLOCK_NONE、BLOCK_BODY（身体绑不上）、BLOCK_ITEM（手里的东西不对）、BLOCK_QI（真元不够）、BLOCK_EXERTION（筋肉脏腑没力气）；BLOCK_BUSY（正在放别的式）服务端不发，客户端本地标
   PracticeStanding practice = 17; // 逐式练招读数；不开放练级或没有学会记录的式省略
+  int32 learned_order = 18; // 学会的先后，从 1 起，越大越晚；天生会的是 0
 }
 message PracticeStanding {
   int32 level = 1;            // 1–5

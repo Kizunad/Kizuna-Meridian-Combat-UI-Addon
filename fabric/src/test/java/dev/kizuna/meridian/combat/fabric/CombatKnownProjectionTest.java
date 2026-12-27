@@ -76,6 +76,14 @@ public final class CombatKnownProjectionTest {
         assertTrue(CombatKnownProjection.recovering(known(plain.toBuilder().setBlock(BlockKind.BLOCK_EXERTION).build())));
     }
 
+    @Test
+    public void learnedOrderFollowsTheRecordAndTakesTheLatestVersion() {
+        // 学会记录从早到晚；后来又学了新版本的算最晚那次；没有记录的天生式不在里面。
+        var order = CombatKnownProjection.learnedOrder(List.of("a:one", "b:two", "a:one", "c:three"));
+        assertEquals(java.util.Map.of("a:one", 3, "b:two", 2, "c:three", 4), order);
+        assertTrue(CombatKnownProjection.learnedOrder(List.of()).isEmpty());
+    }
+
     private static KnownTechniques known(KnownTechnique entry) {
         return KnownTechniques.newBuilder().addTechniques(entry).build();
     }
