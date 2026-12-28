@@ -20,5 +20,7 @@ kizunaWorkspace.includeSource('technique', [
         server: 'dev.kizuna.meridian.technique:server',
         shared: 'dev.kizuna.meridian.technique:shared'
 ])
+// 进出架势时人物摆哪种姿势由玩家动画库播。
+kizunaWorkspace.includeSource('players-animation', ['': 'dev.kizuna:kizuna-players-animation'])
 // 功法库运行时要的通用音效库。
 kizunaWorkspace.includeSource('sounds', ['': 'dev.kizuna.meridian.sounds:kizuna-meridian-sounds'])

@@ -10,6 +10,7 @@ import dev.kizuna.meridian.technique.fabric.TechniqueFabric;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.CastPhase;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.TechniqueEffect;
 import dev.kizuna.meridian.technique.server.TechniqueService.CastStateChanged;
+import dev.kizuna.playeranimation.client.PlayerStances;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
@@ -102,8 +103,9 @@ final class CombatGuardClientTest {
     private void enqueueKeyboardCases() {
         // 架势外、同 tick 短按、按键连发及鼠标改绑都经生产 Mixin。
         steps.add(new Step("outside-no-packet", () -> keyTap(GLFW.GLFW_KEY_G), this::quietWithoutNewCast));
+        // 按键之后等服务端回话：人物真的摆出了一种架势才算进。
         steps.add(new Step("enter-stance", this::enterStance,
-                () -> input.state() == CombatInput.State.ACTIVE));
+                () -> input.state() == CombatInput.State.ACTIVE && !shownStance().isEmpty()));
         steps.add(new Step("same-tick-tap", () -> {
             expectedCasts++;
             keyTap(GLFW.GLFW_KEY_G);
@@ -163,7 +165,11 @@ final class CombatGuardClientTest {
         enqueueDeath();
         steps.add(new Step("guard-not-a-slot", this::checkSlotRejection, () -> true));
         steps.add(new Step("leave-stance", () -> keyTap(GLFW.GLFW_KEY_R),
-                () -> input.state() == CombatInput.State.OUTSIDE));
+                () -> input.state() == CombatInput.State.OUTSIDE && shownStance().isEmpty()));
+    }
+
+    private String shownStance() {
+        return PlayerStances.variant(client.player.getUUID());
     }
 
     private void enqueueRestartBoundary() {

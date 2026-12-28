@@ -20,6 +20,7 @@ import dev.kizuna.meridian.combat.protocol.pb.CombatMessages.KnownTechniques;
 import dev.kizuna.meridian.technique.fabric.client.TechniqueCastStatusClient;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.CastStatus;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.TechniqueFailure;
+import dev.kizuna.playeranimation.client.PlayerStances;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -744,6 +745,8 @@ public final class CombatClient implements ClientModInitializer {
         views.reconcile(Minecraft.getInstance(), after);
         if (before != after) {
             renderer.clearFeedback();
+            // 人物的架势动作：服务端按手里的东西定摆哪一种，再发给看得见的人。
+            PlayerStances.stand(after == CombatInput.State.ACTIVE);
             CombatStanceEvents.CHANGED.invoker().onChanged(after);
         }
     }
